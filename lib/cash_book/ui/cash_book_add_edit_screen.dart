@@ -2,6 +2,7 @@ import 'package:cashledger/account/controller/account_controller.dart';
 import 'package:cashledger/account/model/account_model.dart';
 import 'package:cashledger/cash_book/controller/cash_book_controller.dart';
 import 'package:cashledger/cash_book/controller/cash_book_group_provider.dart';
+import 'package:cashledger/cash_book/import/spreadsheet_import_screen.dart';
 import 'package:cashledger/cash_book/repository/entries_repository.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -262,6 +263,7 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
                         if (_isPreviousMonthOrEarlier(tempDate)) {
                           final confirmed =
                               await _showPreviousDateWarning();
+                          if (!mounted || !ctx.mounted) return;
                           if (!confirmed) {
                             Navigator.pop(ctx);
                             return;
@@ -328,6 +330,16 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
     ref.invalidate(entriesListProvider);
     ref.invalidate(groupedEntriesProvider);
     ref.invalidate(monthlyTotalsProvider);
+  }
+
+  Future<void> _openSpreadsheetImport() async {
+    final imported = await Navigator.push<bool>(
+      context,
+      CupertinoPageRoute(builder: (_) => const SpreadsheetImportScreen()),
+    );
+    if (!mounted || imported != true) return;
+    refresh();
+    Navigator.pop(context);
   }
 
   String _getDisplayName(List<AccountModel> accounts) {
@@ -481,7 +493,19 @@ class _AddEntryScreenState extends ConsumerState<AddEntryScreen> {
                 child: const Icon(CupertinoIcons.delete_solid,
                     color: CupertinoColors.systemRed, size: 22),
               )
-            : null,
+            : Semantics(
+                label: 'Import spreadsheet',
+                button: true,
+                child: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  onPressed: _openSpreadsheetImport,
+                  child: const Icon(
+                    CupertinoIcons.tray_arrow_down,
+                    color: CupertinoColors.activeBlue,
+                    size: 22,
+                  ),
+                ),
+              ),
       ),
       child: accountsAsync.when(
         loading: () =>

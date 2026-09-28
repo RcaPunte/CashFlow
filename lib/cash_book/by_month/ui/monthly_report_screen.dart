@@ -16,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -75,7 +74,7 @@ class AccountSummaryCard extends StatelessWidget {
             offset: const Offset(0, 4),
             color: CupertinoColors.systemGrey
                 .resolveFrom(context)
-                .withOpacity(0.2),
+                .withValues(alpha: 0.2),
           ),
         ],
       ),
@@ -291,10 +290,12 @@ class MonthlyReportScreen extends ConsumerWidget {
           // 3. Share the file
           // On Web: This usually triggers a download or opens a new tab depending on the browser
           // On Mobile: This opens the system share sheet
-          await Share.shareXFiles(
-            [imageFile],
-            text: shareMessage,
-            subject: "Monthly Report - $dateString",
+          await SharePlus.instance.share(
+            ShareParams(
+              files: [imageFile],
+              text: shareMessage,
+              subject: "Monthly Report - $dateString",
+            ),
           );
         }
       } catch (e) {
@@ -436,7 +437,7 @@ class MonthlyReportScreen extends ConsumerWidget {
                                   offset: const Offset(0, 4),
                                   color: CupertinoColors.systemGrey
                                       .resolveFrom(context)
-                                      .withOpacity(0.2),
+                                      .withValues(alpha: 0.2),
                                 ),
                               ],
                             ),
@@ -975,7 +976,7 @@ class _LedgerHeader extends StatelessWidget {
             offset: const Offset(0, 4),
             color: CupertinoColors.systemGrey
                 .resolveFrom(context)
-                .withOpacity(0.2),
+                .withValues(alpha: 0.2),
           ),
         ],
       ),
@@ -1006,7 +1007,7 @@ class _LedgerHeader extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: CupertinoColors.secondaryLabel.withOpacity(0.8),
+                      color: CupertinoColors.secondaryLabel.withValues(alpha: 0.8),
                     ),
                   ),
                 ),
@@ -1022,7 +1023,7 @@ class _LedgerHeader extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: CupertinoColors.secondaryLabel.withOpacity(0.8),
+                      color: CupertinoColors.secondaryLabel.withValues(alpha: 0.8),
                     ),
                   ),
                 ),
@@ -1081,7 +1082,7 @@ class _GrandTotalFooter extends StatelessWidget {
             offset: const Offset(0, 4),
             color: CupertinoColors.systemGrey
                 .resolveFrom(context)
-                .withOpacity(0.2),
+                .withValues(alpha: 0.2),
           ),
         ],
       ), // Extra bottom padding for SafeArea

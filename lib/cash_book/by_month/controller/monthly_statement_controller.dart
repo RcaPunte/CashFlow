@@ -27,10 +27,11 @@ final monthlyStatementProvider =
         accountMap.putIfAbsent(accountName, () => AccountSummary());
 
         if (date.isBefore(start)) {
-          if (type == 'debit')
+          if (type == 'debit') {
             opening += amt;
-          else
+          } else {
             opening -= amt;
+          }
         } else if (!date.isBefore(start) && !date.isAfter(end)) {
           if (type == 'debit') {
             receipts += amt;

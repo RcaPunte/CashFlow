@@ -479,10 +479,9 @@ class _BudgetDetailScreenState extends ConsumerState<BudgetDetailScreen> {
               for (final entry in parentMap.entries) {
                 final parent = entry.value;
                 final children = childMap[entry.key] ?? [];
-                double childBudgeted = 0, childActual = 0, childPrev = 0;
+                double childBudgeted = 0, childPrev = 0;
                 for (final c in children) {
                   childBudgeted += c.budgetedAmount;
-                  childActual += c.actualAmount ?? 0;
                   childPrev += c.previousActual;
                 }
                 mergedItems.add(parent.copyWith(
@@ -870,8 +869,6 @@ class _BudgetItemTreeGroup extends StatelessWidget {
     final income = parentItem.actualIncome;
     final expense = parentItem.actualExpense;
     final remaining = parentItem.remainingBalance;
-    final util = parentItem.utilizationPercent;
-
     // Aggregate children totals
     double childBudgeted = 0, childIncome = 0, childExpense = 0;
     for (final c in children) {

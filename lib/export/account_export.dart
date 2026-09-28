@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -91,7 +90,7 @@ class AccountExportUtils {
         header: (context) => _buildHeader(monthLabel, logoBytes),
         footer: (context) => _buildFooter(),
         build: (context) => [
-          pw.Table.fromTextArray(
+          pw.TableHelper.fromTextArray(
             headers: [
               'Account Name',
               'Total In (₹)',
@@ -150,13 +149,16 @@ class AccountExportUtils {
     );
     final dir = await getTemporaryDirectory();
     final path = "${dir.path}/cashbook_$monthLabel.pdf";
-    final file = File(path)
-      ..createSync(recursive: true)
-      ..writeAsBytesSync(await pdf.save());
+    final file = File(path);
+    await file.create(recursive: true);
+    await file.writeAsBytes(await pdf.save());
 
-    await Share.shareXFiles([
-      XFile(file.path),
-    ], text: "Cashbook PDF Export ($monthLabel)");
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        text: "Cashbook PDF Export ($monthLabel)",
+      ),
+    );
     // await Printing.layoutPdf(onLayout: (format) async => pdf.save());
   }
 

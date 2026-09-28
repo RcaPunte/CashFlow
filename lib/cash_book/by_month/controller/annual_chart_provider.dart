@@ -1,4 +1,3 @@
-import 'package:cashledger/cash_book/by_month/model/monthly_cash_summary.dart';
 import 'package:cashledger/cash_book/model/monthly_chart_item.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';

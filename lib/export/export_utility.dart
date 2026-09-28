@@ -61,7 +61,7 @@ class ExportUtils {
     required double openingBl,
   }) async {
     DateTime selectedDate = DateTime.now();
-    await showCupertinoModalPopup(
+    final pickedDate = await showCupertinoModalPopup<DateTime>(
       context: context,
       builder: (_) => Container(
         height: 300,
@@ -95,44 +95,44 @@ class ExportUtils {
           ],
         ),
       ),
-    ).then((pickedDate) async {
-      if (pickedDate == null) return;
-      final monthLabel = DateFormat('MMMM_yyyy').format(pickedDate);
-      showCupertinoModalPopup(
-        context: context,
-        builder: (_) => CupertinoActionSheet(
-          title: Text('Export Cashbook ($monthLabel)'),
-          actions: [
-            CupertinoActionSheetAction(
-              onPressed: () {
-                ExportUtils.exportCashBookToExcel(entries, monthLabel, openingBl);
-                Navigator.pop(context);
-              },
-              child: const Text('📊 Export as Excel'),
-            ),
-            CupertinoActionSheetAction(
-              onPressed: () {
-                ExportUtils().generateCashbookPdf(
-                    entries: entries, monthLabel: monthLabel, openingBl: openingBl);
-                Navigator.pop(context);
-              },
-              child: const Text('📄 Export as PDF'),
-            ),
-            CupertinoActionSheetAction(
-              onPressed: () {
-                ExportUtils.exportToCSV(entries, monthLabel);
-                Navigator.pop(context);
-              },
-              child: const Text('📑 Export as CSV'),
-            ),
-          ],
-          cancelButton: CupertinoActionSheetAction(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+    );
+    if (pickedDate == null || !context.mounted) return;
+
+    final monthLabel = DateFormat('MMMM_yyyy').format(pickedDate);
+    showCupertinoModalPopup(
+      context: context,
+      builder: (_) => CupertinoActionSheet(
+        title: Text('Export Cashbook ($monthLabel)'),
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () {
+              ExportUtils.exportCashBookToExcel(entries, monthLabel, openingBl);
+              Navigator.pop(context);
+            },
+            child: const Text('📊 Export as Excel'),
           ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              ExportUtils().generateCashbookPdf(
+                  entries: entries, monthLabel: monthLabel, openingBl: openingBl);
+              Navigator.pop(context);
+            },
+            child: const Text('📄 Export as PDF'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              ExportUtils.exportToCSV(entries, monthLabel);
+              Navigator.pop(context);
+            },
+            child: const Text('📑 Export as CSV'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
         ),
-      );
-    });
+      ),
+    );
   }
 
   /// Export as Excel with summary header
@@ -149,8 +149,11 @@ class ExportUtils {
     double totalCredit = 0;
     for (var e in entries) {
       final amt = (e['amount'] as num?)?.toDouble() ?? 0;
-      if (e['type'] == 'debit') totalDebit += amt;
-      else totalCredit += amt;
+      if (e['type'] == 'debit') {
+        totalDebit += amt;
+      } else {
+        totalCredit += amt;
+      }
     }
     final totalIncome = openingBl + totalDebit;
     final balance = totalIncome - totalCredit;
@@ -171,8 +174,6 @@ class ExportUtils {
       row++;
     }
     row++; // blank row
-    final dataStartRow = row;
-
     // ── Transaction Header ──
     final headers = ["Date", "Description", "Account", "Debit (₹)", "Credit (₹)"];
     for (int c = 0; c < headers.length; c++) {
@@ -204,22 +205,39 @@ class ExportUtils {
     sheet.getRangeByIndex(row, 5).setNumber(totalCredit);
     sheet.getRangeByIndex(row, 5).cellStyle.bold = true;
 
-    for (int c = 1; c <= 5; c++) sheet.autoFitColumn(c);
+    for (int c = 1; c <= 5; c++) {
+      sheet.autoFitColumn(c);
+    }
 
     final List<int> bytes = workbook.saveAsStream();
     workbook.dispose();
 
     if (kIsWeb) {
-      await Share.shareXFiles([
-        XFile.fromData(Uint8List.fromList(bytes),
-            name: 'cashbook_$monthLabel.xlsx',
-            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-      ], text: "Cashbook Excel Export ($monthLabel)");
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              Uint8List.fromList(bytes),
+              name: 'cashbook_$monthLabel.xlsx',
+              mimeType:
+                  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ),
+          ],
+          text: "Cashbook Excel Export ($monthLabel)",
+        ),
+      );
     } else {
       final dir = await getTemporaryDirectory();
       final path = "${dir.path}/cashbook_$monthLabel.xlsx";
-      File(path)..createSync(recursive: true)..writeAsBytesSync(bytes);
-      await Share.shareXFiles([XFile(path)], text: "Cashbook Excel Export ($monthLabel)");
+      final file = File(path);
+      await file.create(recursive: true);
+      await file.writeAsBytes(bytes);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(path)],
+          text: "Cashbook Excel Export ($monthLabel)",
+        ),
+      );
     }
   }
 
@@ -232,8 +250,11 @@ class ExportUtils {
     double totalReceipts = 0, totalExpenses = 0;
     for (var e in entries) {
       final amt = (e['amount'] ?? 0).toDouble();
-      if (e['type'] == "debit") totalReceipts += amt;
-      else totalExpenses += amt;
+      if (e['type'] == "debit") {
+        totalReceipts += amt;
+      } else {
+        totalExpenses += amt;
+      }
     }
     final closingBalance = (openingBl + totalReceipts) - totalExpenses;
 
@@ -306,15 +327,30 @@ class ExportUtils {
 
     final pdfBytes = await pdf.save();
     if (kIsWeb) {
-      await Share.shareXFiles([
-        XFile.fromData(Uint8List.fromList(pdfBytes),
-            name: 'cashbook_$monthLabel.pdf', mimeType: 'application/pdf'),
-      ], text: "Cashbook PDF Export ($monthLabel)");
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              Uint8List.fromList(pdfBytes),
+              name: 'cashbook_$monthLabel.pdf',
+              mimeType: 'application/pdf',
+            ),
+          ],
+          text: "Cashbook PDF Export ($monthLabel)",
+        ),
+      );
     } else {
       final dir = await getTemporaryDirectory();
       final path = "${dir.path}/cashbook_$monthLabel.pdf";
-      File(path)..createSync(recursive: true)..writeAsBytesSync(pdfBytes);
-      await Share.shareXFiles([XFile(path)], text: "Cashbook PDF Export ($monthLabel)");
+      final file = File(path);
+      await file.create(recursive: true);
+      await file.writeAsBytes(pdfBytes);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(path)],
+          text: "Cashbook PDF Export ($monthLabel)",
+        ),
+      );
     }
   }
 
@@ -345,15 +381,30 @@ class ExportUtils {
           "${e['date']},${e['description'] ?? ''},${e['accounts']?['name'] ?? ''},${e['type']},${e['amount'] ?? 0}");
     }
     if (kIsWeb) {
-      await Share.shareXFiles([
-        XFile.fromData(Uint8List.fromList(csvContent.toString().codeUnits),
-            name: 'cashbook_$monthLabel.csv', mimeType: 'text/csv'),
-      ], text: "Cashbook CSV Export ($monthLabel)");
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              Uint8List.fromList(csvContent.toString().codeUnits),
+              name: 'cashbook_$monthLabel.csv',
+              mimeType: 'text/csv',
+            ),
+          ],
+          text: "Cashbook CSV Export ($monthLabel)",
+        ),
+      );
     } else {
       final dir = await getTemporaryDirectory();
       final path = "${dir.path}/cashbook_$monthLabel.csv";
-      File(path)..createSync(recursive: true)..writeAsStringSync(csvContent.toString());
-      await Share.shareXFiles([XFile(path)], text: "Cashbook CSV Export ($monthLabel)");
+      final file = File(path);
+      await file.create(recursive: true);
+      await file.writeAsString(csvContent.toString());
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(path)],
+          text: "Cashbook CSV Export ($monthLabel)",
+        ),
+      );
     }
   }
 }

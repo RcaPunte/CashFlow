@@ -17,5 +17,10 @@ Future<void> shareReportAsImage(GlobalKey repaintKey) async {
   final file = File("${dir.path}/report.png");
   await file.writeAsBytes(bytes);
 
-  await Share.shareXFiles([XFile(file.path)], text: "Monthly Cashbook Report");
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile(file.path)],
+      text: "Monthly Cashbook Report",
+    ),
+  );
 }

@@ -1,4 +1,3 @@
-import 'package:cashledger/budget/model/budget_approval_model.dart';
 import 'package:cashledger/budget/model/budget_item_model.dart';
 import 'package:cashledger/budget/model/budget_model.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';

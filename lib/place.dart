@@ -3,11 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:cashledger/cash_book/by_month/controller/monthly_summary_provider.dart';
 import 'package:cashledger/cash_book/by_month/helper/monthly_export_excell.dart';
-import 'package:cashledger/cash_book/by_month/helper/monthly_pdf_export.dart';
 import 'package:cashledger/cash_book/by_month/model/monthly_cash_summary.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart'
-    show Colors, Divider; // Only for chart colors
+import 'package:flutter/material.dart' show Divider;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -81,10 +79,12 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
               Navigator.pop(context);
               final xFile = await _captureWidgetAsImage();
               if (xFile != null) {
-                await Share.shareXFiles(
-                  [xFile],
-                  subject:
-                      'Cashbook Report – ${DateFormat('MMMM yyyy').format(widget.date)}',
+                await SharePlus.instance.share(
+                  ShareParams(
+                    files: [xFile],
+                    subject:
+                        'Cashbook Report – ${DateFormat('MMMM yyyy').format(widget.date)}',
+                  ),
                 );
               }
             },
@@ -102,7 +102,9 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
             onPressed: () async {
               Navigator.pop(context);
               final file = await exportMonthlyExcel(m);
-              await Share.shareXFiles([XFile(file.path)]);
+              await SharePlus.instance.share(
+                ShareParams(files: [XFile(file.path)]),
+              );
             },
           ),
         ],
@@ -550,7 +552,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
           drawHorizontalLine: true,
           getDrawingHorizontalLine: (value) {
             return FlLine(
-              color: CupertinoColors.separator.withOpacity(0.6),
+              color: CupertinoColors.separator.withValues(alpha: 0.6),
               strokeWidth: 0.5,
               dashArray: [5, 5],
             );
@@ -573,7 +575,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
             barRods: [
               BarChartRodData(
                 toY: m.receipts,
-                color: CupertinoColors.systemGreen.withOpacity(0.85),
+                color: CupertinoColors.systemGreen.withValues(alpha: 0.85),
                 width: 40, // Slightly wider bars
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(8),
@@ -583,7 +585,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                   BarChartRodStackItem(
                     0,
                     m.receipts,
-                    CupertinoColors.systemGreen.withOpacity(0.85),
+                    CupertinoColors.systemGreen.withValues(alpha: 0.85),
                     //  BorderSide.none,
                   ),
                 ],
@@ -598,7 +600,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
             barRods: [
               BarChartRodData(
                 toY: m.expenses,
-                color: CupertinoColors.systemRed.withOpacity(0.85),
+                color: CupertinoColors.systemRed.withValues(alpha: 0.85),
                 width: 40, // Slightly wider bars
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(8),
@@ -607,7 +609,7 @@ class _MonthlyReportScreenState extends ConsumerState<MonthlyReportScreen> {
                   BarChartRodStackItem(
                     0,
                     m.expenses,
-                    CupertinoColors.systemRed.withOpacity(0.85),
+                    CupertinoColors.systemRed.withValues(alpha: 0.85),
                     //  BorderSide.none,
                   ),
                 ],

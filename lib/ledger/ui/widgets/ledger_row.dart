@@ -31,7 +31,7 @@ class LedgerRowWidget extends StatelessWidget {
         color: CupertinoColors.systemBackground,
         border: Border(
           bottom: BorderSide(
-            color: CupertinoColors.separator.withOpacity(0.6),
+            color: CupertinoColors.separator.withValues(alpha: 0.6),
             width: 0.4,
           ),
         ),
@@ -136,7 +136,7 @@ class LedgerRowHeaderWidget extends StatelessWidget {
         ),
         border: Border(
           bottom: BorderSide(
-            color: CupertinoColors.separator.withOpacity(0.6),
+            color: CupertinoColors.separator.withValues(alpha: 0.6),
             width: 0.4,
           ),
         ),

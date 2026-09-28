@@ -71,6 +71,7 @@ class _CreateAccountDialogState extends ConsumerState<CreateAccountDialog> {
       debugPrint("Error creating account: $e");
     }
 
+    if (!mounted) return;
     setState(() => saving = false);
     Navigator.pop(context);
   }

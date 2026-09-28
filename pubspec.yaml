@@ -53,7 +53,11 @@ dependencies:
 
   #export
   share_plus: ^12.0.1
+  archive: ^4.0.7
   csv: ^6.0.0
+  excel_plus: ^2.23.0
+  file_picker: ^11.0.3
+  xml: ^7.0.1
   #excel: ^4.0.6
   bar_chart: ^1.0.0+1
   path_provider:

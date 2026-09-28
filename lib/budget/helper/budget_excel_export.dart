@@ -77,7 +77,6 @@ Future<void> exportBudgetExcel({
     'Variance',
     'Utilization %',
   ];
-  final headerRow = row;
   for (int c = 0; c < headers.length; c++) {
     final cell = sheet.getRangeByIndex(row, c + 1);
     cell.setText(headers[c]);

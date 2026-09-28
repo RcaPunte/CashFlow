@@ -1,5 +1,4 @@
 import 'package:cashledger/account/model/account_model.dart';
-import 'package:cashledger/budget/model/budget_approval_model.dart';
 import 'package:cashledger/budget/model/budget_item_model.dart';
 import 'package:cashledger/budget/model/budget_model.dart';
 import 'package:cashledger/budget/repository/budget_repository.dart';

@@ -49,7 +49,7 @@ class EntriesRepository {
         'account_id': accountId,
       });
     } on PostgrestException catch (e) {
-      log(e.message ?? "Error adding entry");
+      log(e.message);
     } catch (e) {
       log(e.toString());
     }

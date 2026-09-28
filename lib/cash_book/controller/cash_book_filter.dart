@@ -1,6 +1,4 @@
-import 'package:cashledger/cash_book/model/cash_book_filter.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // ----------------------------------------------------------
 // FILTER MODEL

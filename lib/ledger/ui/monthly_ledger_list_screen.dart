@@ -159,7 +159,7 @@ class _TotalsSummary extends StatelessWidget {
           color: CupertinoColors.systemGroupedBackground,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: CupertinoColors.separator.withOpacity(0.5),
+            color: CupertinoColors.separator.withValues(alpha: 0.5),
             width: 0.5,
           ),
         ),
@@ -227,7 +227,7 @@ class _MonthlySummaryTile extends StatelessWidget {
         width: 30,
         height: 30,
         decoration: BoxDecoration(
-          color: CupertinoColors.activeBlue.withOpacity(0.1),
+          color: CupertinoColors.activeBlue.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(6),
         ),
         child: Center(
