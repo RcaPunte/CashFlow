@@ -1,12 +1,32 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileSpreadsheet, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2 } from 'lucide-react';
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Table2,
+  Trash2,
+  Wallet,
+} from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/alert-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -29,7 +49,12 @@ import { dateInputValue, formatDateDMY, parseDateOnly } from '@/lib/date';
 import { formatCurrency, formatMonthKey } from '@/lib/format';
 import { ENTRY_TYPES, ENTRY_TYPE_LABELS, SORT_OPTIONS } from '@/lib/constants';
 import { useCashbookFilterStore } from '@/stores/cashbookFilterStore';
-import { useDeleteEntry, useFilteredEntries, useMonthlyTotals } from './hooks';
+import { exportCsv, csvFilename } from '@/export/csv';
+import { exportCashbookReportExcel } from '@/export/excel';
+import { exportCashbookReportPdf } from '@/export/pdf';
+import { useDeleteEntry, useFilteredEntries, useMonthlyTotals, useOpeningBalance } from './hooks';
+import { sumEntryTotals } from './monthlySummary';
+import { buildCashbookReport, cashbookReportCsvRows } from './cashbookReport';
 import type { Entry, EntryType, SortOption } from '@/types';
 
 /**
@@ -41,6 +66,7 @@ export default function EntryListPage() {
   const year = useSelectedYear();
   const navigate = useNavigate();
   const { entries, isLoading, isError, error, refetch } = useFilteredEntries(year);
+  const openingBalance = useOpeningBalance(year);
   const monthlyTotals = useMonthlyTotals(year);
   const deleteEntry = useDeleteEntry();
 
@@ -51,6 +77,37 @@ export default function EntryListPage() {
     () => Object.keys(monthlyTotals.totals).sort((a, b) => b.localeCompare(a)),
     [monthlyTotals.totals],
   );
+
+  /** Totals for the entries currently on screen (after search/type/date filters). */
+  const totals = React.useMemo(() => sumEntryTotals(entries), [entries]);
+
+  /** The export mirrors what's on screen: filtered entries + totals + monthly table. */
+  const report = React.useMemo(
+    () =>
+      buildCashbookReport({
+        entries,
+        year,
+        openingBalance: openingBalance.data ?? 0,
+        monthlyTotals: monthlyTotals.totals,
+        filter,
+      }),
+    [entries, year, openingBalance.data, monthlyTotals.totals, filter],
+  );
+
+  function handleExportPdf() {
+    if (entries.length === 0) return;
+    void exportCashbookReportPdf(report);
+  }
+
+  function handleExportExcel() {
+    if (entries.length === 0) return;
+    exportCashbookReportExcel(report);
+  }
+
+  function handleExportCsv() {
+    if (entries.length === 0) return;
+    exportCsv(cashbookReportCsvRows(report), csvFilename(`cashflow-cashbook-report-${year}`));
+  }
 
   async function confirmDelete() {
     if (!pendingDelete) return;
@@ -72,6 +129,28 @@ export default function EntryListPage() {
               <RefreshCw />
               Refresh
             </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button disabled={entries.length === 0}>
+                  <Download />
+                  Export
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={handleExportPdf}>
+                  <FileText />
+                  PDF
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={handleExportExcel}>
+                  <FileSpreadsheet />
+                  Excel
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={handleExportCsv}>
+                  <Table2 />
+                  CSV
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button variant="outline" onClick={() => navigate('/import')}>
               <FileSpreadsheet />
               Import
@@ -177,6 +256,29 @@ export default function EntryListPage() {
           </div>
         </CardContent>
       </Card>
+
+      {!isLoading && !isError ? (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <TotalsTile
+            label="Total income"
+            value={formatCurrency(totals.income)}
+            icon={ArrowUpRight}
+            tone="success"
+          />
+          <TotalsTile
+            label="Total expenditure"
+            value={formatCurrency(totals.expenses)}
+            icon={ArrowDownRight}
+            tone="destructive"
+          />
+          <TotalsTile
+            label="Net total"
+            value={formatCurrency(totals.net)}
+            icon={Wallet}
+            tone={totals.net < 0 ? 'destructive' : totals.net > 0 ? 'success' : undefined}
+          />
+        </div>
+      ) : null}
 
       {isLoading ? (
         <LoadingState label="Loading entries…" />
@@ -327,5 +429,40 @@ export default function EntryListPage() {
       />
 
     </div>
+  );
+}
+
+/** Compact KPI tile used for the filtered-list totals strip. */
+function TotalsTile({
+  label,
+  value,
+  icon: Icon,
+  tone,
+}: {
+  label: string;
+  value: string;
+  icon: React.ComponentType<{ className?: string }>;
+  tone?: 'success' | 'destructive';
+}) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1">
+        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+        <Icon className="h-4 w-4 text-muted-foreground" />
+      </CardHeader>
+      <CardContent>
+        <p
+          className={
+            tone === 'success'
+              ? 'num text-xl font-semibold text-success'
+              : tone === 'destructive'
+                ? 'num text-xl font-semibold text-destructive'
+                : 'num text-xl font-semibold'
+          }
+        >
+          {value}
+        </p>
+      </CardContent>
+    </Card>
   );
 }

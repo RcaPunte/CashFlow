@@ -50,51 +50,25 @@ export function selfAndDescendantIds(accounts: readonly Account[], accountId: st
   return [accountId, ...descendantIds(accounts, accountId)];
 }
 
-/**
- * Port of `accountTotalsProvider` (`account_total_provider.dart`).
- *
- * `rawTotals` are per-account `{ in, out }` sums straight from `entries`.
- * A parent that has children gets its totals **replaced** by the recursive sum of
- * its children — the Flutter code overwrites rather than adds, so a parent's own
- * direct entries are dropped from the aggregate. Kept identical for parity.
- */
+/** Each posting contributes once to its own account and each ancestor. */
 export function aggregateTotals(
   accounts: readonly Account[],
   rawTotals: Readonly<Record<string, AccountTotals>>,
 ): Record<string, AccountTotals> {
   const tree = buildAccountTree(accounts);
   const aggregated: Record<string, AccountTotals> = {};
-  for (const [accountId, totals] of Object.entries(rawTotals)) {
-    aggregated[accountId] = { in: totals.in ?? 0, out: totals.out ?? 0 };
-  }
-
-  const sumChildren = (parentId: string): AccountTotals => {
-    let totalsIn = 0;
-    let totalsOut = 0;
-    for (const child of tree.get(parentId) ?? []) {
-      const own = aggregated[child.id];
-      if (own) {
-        totalsIn += own.in;
-        totalsOut += own.out;
-      }
-      const grandchildren = sumChildren(child.id);
-      totalsIn += grandchildren.in;
-      totalsOut += grandchildren.out;
+  function visit(id: string): AccountTotals {
+    if (aggregated[id]) return aggregated[id];
+    const total = { in: rawTotals[id]?.in ?? 0, out: rawTotals[id]?.out ?? 0 };
+    aggregated[id] = total;
+    for (const child of tree.get(id) ?? []) {
+      const sub = visit(child.id);
+      total.in += sub.in;
+      total.out += sub.out;
     }
-    return { in: totalsIn, out: totalsOut };
-  };
-
-  for (const account of accounts) {
-    if (tree.has(account.id)) {
-      const childTotals = sumChildren(account.id);
-      aggregated[account.id] = { in: childTotals.in, out: childTotals.out };
-    }
+    return total;
   }
-
-  for (const account of accounts) {
-    if (!aggregated[account.id]) aggregated[account.id] = { in: 0, out: 0 };
-  }
-
+  for (const account of accounts) visit(account.id);
   return aggregated;
 }
 

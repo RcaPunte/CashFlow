@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Wallet } from 'lucide-react';
+import { Download, Plus, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { Button } from '@/components/ui/button';
@@ -8,9 +8,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/alert-dialog';
 import { useSelectedYear } from '@/hooks/useSelectedYear';
 import { formatCurrency } from '@/lib/format';
-import { useAccounts, useAccountTotals, useDeleteAccount } from './hooks';
+import { useAccounts, useDeleteAccount } from './hooks';
 import { AccountTree, defaultExpanded } from './components/AccountTree';
 import { buildAccountNodes } from './accountTree';
+import { calendarPeriod, useLedgerPeriod } from '@/features/ledger/period';
+import { LedgerReportExportDialog } from '@/features/ledger/LedgerReportExportDialog';
+import { accountTotals } from '@/features/ledger/ledgerTotals';
 import type { Account } from '@/types';
 
 /**
@@ -22,8 +25,10 @@ export default function AccountsPage() {
   const year = useSelectedYear();
   const navigate = useNavigate();
   const accountsQuery = useAccounts(year);
-  const totalsQuery = useAccountTotals(year);
+  const { from, to } = calendarPeriod(year);
+  const period = useLedgerPeriod(from, to);
   const deleteAccount = useDeleteAccount();
+  const [reportOpen, setReportOpen] = React.useState(false);
 
   const accounts = accountsQuery.data ?? EMPTY_ACCOUNTS;
   const nodes = React.useMemo(() => buildAccountNodes(accounts), [accounts]);
@@ -34,10 +39,10 @@ export default function AccountsPage() {
   const defaultOpen = React.useMemo(() => defaultExpanded(nodes), [nodes]);
   const expanded = expandedOverride ?? defaultOpen;
 
-  const totals = totalsQuery.data ?? {};
-  const totalsValues = Object.values(totals);
-  const totalIn = totalsValues.reduce((sum, t) => sum + t.in, 0);
-  const totalOut = totalsValues.reduce((sum, t) => sum + t.out, 0);
+  const summary = React.useMemo(
+    () => period.data && accountsQuery.data ? accountTotals(accountsQuery.data, period.data) : null,
+    [accountsQuery.data, period.data],
+  );
 
   function handleToggle(id: string) {
     const next = new Set(expanded);
@@ -63,23 +68,35 @@ export default function AccountsPage() {
         title="Accounts"
         description={`Chart of accounts for ${year}.`}
         actions={
-          <Button onClick={() => navigate('/accounts/add')}>
-            <Plus />
-            New account
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              disabled={!summary || accountsQuery.isError || period.isError}
+              onClick={() => setReportOpen(true)}
+            >
+              <Download />
+              Export report
+            </Button>
+            <Button onClick={() => navigate('/accounts/add')}>
+              <Plus />
+              New account
+            </Button>
+          </>
         }
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <KpiCard label="Accounts" value={String(accounts.length)} />
-        <KpiCard label="Money in (year to date)" value={formatCurrency(totalIn)} tone="success" />
-        <KpiCard label="Money out (year to date)" value={formatCurrency(totalOut)} tone="destructive" />
+        <KpiCard label="Money in" value={summary ? formatCurrency(summary.receipts) : "—"} tone="success" />
+        <KpiCard label="Money out" value={summary ? formatCurrency(summary.expenses) : "—"} tone="destructive" />
       </div>
 
-      {accountsQuery.isLoading ? (
+      {accountsQuery.isLoading || period.isLoading ? (
         <LoadingState label="Loading accounts…" />
       ) : accountsQuery.isError ? (
         <ErrorState error={accountsQuery.error} onRetry={() => void accountsQuery.refetch()} />
+      ) : period.isError ? (
+        <ErrorState error={period.error} onRetry={() => void period.refetch()} />
       ) : accounts.length === 0 ? (
         <EmptyState
           icon={Wallet}
@@ -100,7 +117,7 @@ export default function AccountsPage() {
           <CardContent className="p-0">
             <AccountTree
               nodes={nodes}
-              totals={totals}
+              totals={summary?.totals ?? {}}
               expanded={expanded}
               onToggle={handleToggle}
               onEdit={(account) => navigate('/accounts/edit', { state: { account } })}
@@ -111,6 +128,10 @@ export default function AccountsPage() {
             />
           </CardContent>
         </Card>
+      )}
+
+      {reportOpen && (
+        <LedgerReportExportDialog key={year} open onOpenChange={setReportOpen} year={year} />
       )}
 
       <ConfirmDialog

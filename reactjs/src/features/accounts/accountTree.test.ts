@@ -66,7 +66,7 @@ describe('descendantIds / selfAndDescendantIds', () => {
 });
 
 describe('aggregateTotals (accountTotalsProvider)', () => {
-  it('replaces a parent total with the recursive sum of its children', () => {
+  it('includes direct postings and every descendant once regardless of input order', () => {
     const accounts = [
       account('p', 'Parent'),
       account('c1', 'Child 1', 'p'),
@@ -75,16 +75,15 @@ describe('aggregateTotals (accountTotalsProvider)', () => {
       account('lone', 'Lone'),
     ];
 
-    const aggregated = aggregateTotals(accounts, {
-      // The parent has its own direct entries — the Flutter rollup drops these.
+    const aggregated = aggregateTotals(accounts.reverse(), {
       p: { in: 999, out: 999 },
       c1: { in: 100, out: 10 },
       g: { in: 50, out: 5 },
       lone: { in: 7, out: 3 },
     });
 
-    // p = c1 (100/10) + g (50/5) + c2 (0/0)
-    expect(aggregated.p).toEqual({ in: 150, out: 15 });
+    expect(aggregated.p).toEqual({ in: 1149, out: 1014 });
+    expect(aggregated.c1).toEqual({ in: 150, out: 15 });
     expect(aggregated.lone).toEqual({ in: 7, out: 3 });
   });
 

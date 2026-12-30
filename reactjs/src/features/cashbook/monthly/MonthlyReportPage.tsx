@@ -1,14 +1,16 @@
 import * as React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, FileSpreadsheet, FileText, Table2 } from 'lucide-react';
+import { ArrowLeft, CalendarRange, Download, FileSpreadsheet, FileText, Table2 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -22,13 +24,13 @@ import {
 } from '@/components/ui/table';
 import { useSelectedYear } from '@/hooks/useSelectedYear';
 import { useAccounts } from '@/features/accounts/hooks';
-import { exportCsv, csvFilename } from '@/export/csv';
-import { exportSheets } from '@/export/excel';
-import { exportMonthlyPdf } from '@/export/pdf';
 import { formatCurrency, formatMonthKey } from '@/lib/format';
-import { MONTH_LABELS } from '@/lib/date';
-import { useMonthlySummary } from '../hooks';
+import { MONTH_LABELS, formatDateDMY } from '@/lib/date';
+import { useEntries, useMonthlySummary, useOpeningBalance } from '../hooks';
 import { parseMonthKey } from '../monthlySummary';
+import { buildMonthlyReport } from './monthlyReport';
+import { exportMonthlyReport, type MonthlyReportFormat } from './monthlyReportExport';
+import { MonthlyReportExportDialog } from './MonthlyReportExportDialog';
 
 /**
  * Port of `cash_book/by_month/ui/monthly_report_screen.dart` — the per-month
@@ -48,6 +50,9 @@ export default function MonthlyReportPage() {
     effectiveYear,
   );
   const accountsQuery = useAccounts(effectiveYear);
+  const entriesQuery = useEntries(effectiveYear);
+  const openingQuery = useOpeningBalance(effectiveYear);
+  const [allMonthsOpen, setAllMonthsOpen] = React.useState(false);
 
   const accountNames = React.useMemo(() => {
     const map: Record<string, string> = {};
@@ -55,68 +60,26 @@ export default function MonthlyReportPage() {
     return map;
   }, [accountsQuery.data]);
 
+  /** The same report model the export dialog builds — scoped to this month. */
+  const report = React.useMemo(
+    () =>
+      buildMonthlyReport({
+        entries: entriesQuery.data ?? [],
+        yearOpeningBalance: openingQuery.data ?? 0,
+        year: effectiveYear,
+        scope: effectiveMonth,
+        accountNames,
+      }),
+    [entriesQuery.data, openingQuery.data, effectiveYear, effectiveMonth, accountNames],
+  );
+
   const monthLabel = MONTH_LABELS[effectiveMonth - 1];
+  /** Every entry of the month, oldest first — the same rows the exports list. */
+  const transactions = report.months[0].transactions;
 
-  function handleExportExcel() {
+  function handleExport(format: MonthlyReportFormat) {
     if (!summary) return;
-    const rows: (string | number)[][] = [
-      ['Monthly statement', `${monthLabel} ${effectiveYear}`],
-      [],
-      ['Opening balance', summary.openingBalance],
-      ['Receipts', summary.receipts],
-      ['Expenses', summary.expenses],
-      ['Closing balance', summary.closingBalance],
-      [],
-      ['Receipts by account', 'Amount'],
-      ...Object.entries(summary.receiptsByAccount).map(([id, amount]) => [
-        accountNames[id] ?? id,
-        amount,
-      ]),
-      [],
-      ['Expenses by account', 'Amount'],
-      ...Object.entries(summary.expensesByAccount).map(([id, amount]) => [
-        accountNames[id] ?? id,
-        amount,
-      ]),
-    ];
-    exportSheets(
-      [{ name: `${monthLabel} ${effectiveYear}`, rows }],
-      `cashflow-monthly-${effectiveYear}-${String(effectiveMonth).padStart(2, '0')}.xlsx`,
-    );
-  }
-
-  function handleExportCsv() {
-    if (!summary) return;
-    const rows: (string | number)[][] = [
-      ['Month', `${monthLabel} ${effectiveYear}`],
-      ['Opening balance', summary.openingBalance],
-      ['Receipts', summary.receipts],
-      ['Expenses', summary.expenses],
-      ['Closing balance', summary.closingBalance],
-      [],
-      ['Receipts by account', 'Amount'],
-      ...Object.entries(summary.receiptsByAccount).map(([id, amount]) => [
-        accountNames[id] ?? id,
-        amount,
-      ]),
-      [],
-      ['Expenses by account', 'Amount'],
-      ...Object.entries(summary.expensesByAccount).map(([id, amount]) => [
-        accountNames[id] ?? id,
-        amount,
-      ]),
-    ];
-    exportCsv(rows, csvFilename(`cashflow-monthly-${effectiveYear}-${String(effectiveMonth).padStart(2, '0')}`));
-  }
-
-  async function handleExportPdf() {
-    if (!summary) return;
-    await exportMonthlyPdf({
-      year: effectiveYear,
-      monthLabel,
-      summary,
-      accountNames,
-    });
+    exportMonthlyReport(report, format);
   }
 
   if (isLoading) return <LoadingState label="Loading statement…" />;
@@ -150,17 +113,22 @@ export default function MonthlyReportPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => void handleExportPdf()}>
+                <DropdownMenuItem onSelect={() => handleExport('pdf')}>
                   <FileText />
                   PDF
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={handleExportExcel}>
+                <DropdownMenuItem onSelect={() => handleExport('excel')}>
                   <FileSpreadsheet />
                   Excel
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={handleExportCsv}>
+                <DropdownMenuItem onSelect={() => handleExport('csv')}>
                   <Table2 />
                   CSV
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setAllMonthsOpen(true)}>
+                  <CalendarRange />
+                  All months…
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -194,10 +162,71 @@ export default function MonthlyReportPage() {
         />
       </div>
 
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">
+            {transactions.length} {transactions.length === 1 ? 'transaction' : 'transactions'}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {transactions.length === 0 ? (
+            <p className="px-6 pb-6 text-sm text-muted-foreground">No transactions this month</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead className="hidden md:table-cell">Account</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead className="text-right">Amount</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transactions.map((tx) => (
+                  <TableRow key={tx.id}>
+                    <TableCell className="num whitespace-nowrap">
+                      {formatDateDMY(tx.date)}
+                    </TableCell>
+                    <TableCell className="max-w-[280px] truncate">
+                      {tx.description || '—'}
+                    </TableCell>
+                    <TableCell className="hidden max-w-[200px] truncate md:table-cell">
+                      {tx.account || '—'}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={tx.type === 'debit' ? 'success' : 'destructive'}>
+                        {tx.typeLabel}
+                      </Badge>
+                    </TableCell>
+                    <TableCell
+                      className={
+                        tx.type === 'debit'
+                          ? 'num whitespace-nowrap text-right font-medium text-success'
+                          : 'num whitespace-nowrap text-right font-medium text-destructive'
+                      }
+                    >
+                      {tx.type === 'debit' ? '+' : '−'}
+                      {formatCurrency(tx.amount)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
       <p className="text-xs text-muted-foreground">
         Statement for {formatMonthKey(summary.monthKey)} · opening balance includes the manual year
         opening balance plus all entries before this month.
       </p>
+
+      <MonthlyReportExportDialog
+        open={allMonthsOpen}
+        onOpenChange={setAllMonthsOpen}
+        year={effectiveYear}
+      />
     </div>
   );
 }

@@ -211,6 +211,34 @@ export function chartTotals(items: readonly MonthlyChartItem[]) {
   };
 }
 
+/** Grand totals for a (possibly filtered) list of entries. */
+export interface EntryTotals {
+  /** Σ `debit` amounts — money in. */
+  income: number;
+  /** Σ `credit` amounts — money out. */
+  expenses: number;
+  /** `income − expenses`. */
+  net: number;
+}
+
+/**
+ * Totals for the entries currently on screen (after the cash book filters).
+ * Unlike `computeMonthlyTotals` this is a plain sum — no opening balance chain.
+ */
+export function sumEntryTotals(entries: readonly Entry[]): EntryTotals {
+  let income = 0;
+  let expenses = 0;
+  for (const entry of entries) {
+    if (entry.type === 'debit') income += entry.amount;
+    else expenses += entry.amount;
+  }
+  return {
+    income: round2(income),
+    expenses: round2(expenses),
+    net: round2(income - expenses),
+  };
+}
+
 /** `'YYYY-MM'` for a `Date`. */
 export const keyForDate = (date: Date) => monthKey(date);
 

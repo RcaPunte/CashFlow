@@ -38,7 +38,6 @@ export default function LedgerDetailPage() {
     mutationFn: (entryId: string) => deleteEntry(entryId),
     onSuccess: () => {
       invalidateEntryData(client, year);
-      void client.invalidateQueries({ queryKey: ['ledger'] });
       toast({ title: 'Entry deleted', variant: 'success' });
       navigate('/ledger');
     },

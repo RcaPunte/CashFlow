@@ -1,0 +1,30 @@
+import { exportCsv, csvFilename } from '@/export/csv';
+import { exportMonthlyReportExcel } from '@/export/excel';
+import { exportMonthlyReportPdf } from '@/export/pdf';
+import {
+  monthlyReportCsvRows,
+  monthlyReportSlug,
+  type MonthlyReport,
+} from './monthlyReport';
+
+/**
+ * Single dispatch point for monthly cash book report exports — used by the
+ * month-picker dialog, the month statement page and the per-month export menu
+ * on the Reports list, so every entry point produces identical files.
+ */
+
+export type MonthlyReportFormat = 'pdf' | 'excel' | 'csv';
+
+/** Download `report` (one month or `'all'`) in the chosen format. */
+export function exportMonthlyReport(report: MonthlyReport, format: MonthlyReportFormat): void {
+  if (format === 'pdf') {
+    void exportMonthlyReportPdf(report);
+  } else if (format === 'excel') {
+    exportMonthlyReportExcel(report);
+  } else {
+    exportCsv(
+      monthlyReportCsvRows(report),
+      csvFilename(`cashflow-monthly-report-${report.year}-${monthlyReportSlug(report.scope)}`),
+    );
+  }
+}

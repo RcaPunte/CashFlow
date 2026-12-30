@@ -10,7 +10,6 @@ export const qk = {
   groupedEntries: (year: number) => ['grouped-entries', year] as const,
   monthlyTotals: (year: number) => ['monthly-totals', year] as const,
   openingBalance: (year: number) => ['opening-balance', year] as const,
-  accountTotals: (year: number) => ['account-totals', year] as const,
   monthlySummary: (year: number, month: number) => ['monthly-summary', year, month] as const,
   annualChart: (year: number) => ['annual-chart', year] as const,
   accounts: (year: number) => ['accounts', year] as const,
@@ -31,15 +30,15 @@ export function invalidateEntryData(client: QueryClient, year: number): void {
   void client.invalidateQueries({ queryKey: ['entries', year] });
   void client.invalidateQueries({ queryKey: ['grouped-entries', year] });
   void client.invalidateQueries({ queryKey: ['monthly-totals', year] });
-  void client.invalidateQueries({ queryKey: ['account-totals', year] });
+  void client.invalidateQueries({ queryKey: ['ledger'] });
   void client.invalidateQueries({ queryKey: ['monthly-summary', year] });
   void client.invalidateQueries({ queryKey: ['annual-chart', year] });
 }
 
 /** Invalidate account lists and the per-account rollups (A9–A13). */
-export function invalidateAccountData(client: QueryClient, year: number): void {
+export function invalidateAccountData(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ['accounts'] });
-  void client.invalidateQueries({ queryKey: ['account-totals', year] });
+  void client.invalidateQueries({ queryKey: ['ledger'] });
 }
 
 /** Invalidate budget lists/details plus the previous-year actual inputs. */

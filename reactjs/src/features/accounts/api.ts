@@ -1,3 +1,4 @@
+import { fetchPages } from '@/lib/fetchPages';
 import { requireUserId, supabase } from '@/lib/supabase';
 import { SELECT } from '@/lib/constants';
 import { toNumberOrNull } from '@/lib/utils';
@@ -26,16 +27,20 @@ export function normalizeAccount(row: Record<string, unknown>): Account {
  * (`accountsListProvider`, `accountListProvider`).
  */
 export async function fetchAccounts(year: number): Promise<Account[]> {
-  const { data, error } = await supabase.from('accounts').select(SELECT.accountSelect).eq('year', year);
-  if (error) throw error;
-  return sortAccountsForList((data ?? []).map(normalizeAccount));
+  const data = await fetchPages((start, end) =>
+    supabase.from('accounts').select(SELECT.accountSelect, { count: 'exact' })
+      .eq('year', year).order('id').range(start, end),
+  );
+  return sortAccountsForList(data.map(normalizeAccount));
 }
 
-/** A5 / A7 — every account, `name` ascending (import name resolution). */
+/** A5 / A7 — every account, name ascending (import name resolution). */
 export async function fetchAllAccounts(): Promise<Account[]> {
-  const { data, error } = await supabase.from('accounts').select(SELECT.accountSelect).order('name');
-  if (error) throw error;
-  return (data ?? []).map(normalizeAccount);
+  const data = await fetchPages((start, end) =>
+    supabase.from('accounts').select(SELECT.accountSelect, { count: 'exact' })
+      .order('name').order('id').range(start, end),
+  );
+  return data.map(normalizeAccount);
 }
 
 /** A8 — ids of the direct children of `parentId`. */
@@ -120,6 +125,3 @@ export async function deleteAccount(id: string): Promise<void> {
     throw error;
   }
 }
-
-/** `accountTotals` raw shape: `{ in, out }` per account id. */
-export type RawAccountTotals = Record<string, { in: number; out: number }>;

@@ -113,6 +113,225 @@ export async function exportLedgerPdf({
   doc.save(`cashflow-ledger-${timestampSuffix()}.pdf`);
 }
 
+/** Shared shape of the Ledger / A/C report (see `features/ledger/ledgerReport.ts`). */
+export interface LedgerReportPdfInput {
+  title: string;
+  subtitle: string;
+  from: string;
+  to: string;
+  scope: 'all' | string;
+  totals: {
+    openingBalance: number;
+    receipts: number;
+    expenses: number;
+    closingBalance: number;
+  };
+  accounts: readonly {
+    accountId: string;
+    account: string;
+    openingBalance: number;
+    receipts: number;
+    expenses: number;
+    closingBalance: number;
+    transactions: readonly {
+      date: string;
+      description: string;
+      account: string;
+      typeLabel: string;
+      receipt: number | null;
+      expense: number | null;
+      balance: number;
+    }[];
+  }[];
+}
+
+/**
+ * Ledger / A/C report — summary lines, an accounts overview table with a totals
+ * footer when the scope is `'all'`, then one statement per account: every
+ * transaction with its running balance and a footer carrying the receipts,
+ * expenses and closing balance.
+ */
+export async function exportLedgerReportPdf(report: LedgerReportPdfInput): Promise<void> {
+  const { doc, unicodeFont } = await createPdf();
+  const y = header(doc, report.title, report.subtitle);
+
+  doc.setFontSize(10);
+  const lines = [
+    `Opening balance: ${money(report.totals.openingBalance, unicodeFont)}`,
+    `Receipts: ${money(report.totals.receipts, unicodeFont)}`,
+    `Expenses: ${money(report.totals.expenses, unicodeFont)}`,
+    `Closing balance: ${money(report.totals.closingBalance, unicodeFont)}`,
+  ];
+  lines.forEach((line, index) => doc.text(line, 40, y + index * 14));
+
+  const isAll = report.scope === 'all';
+  let cursor = y + lines.length * 14 + 10;
+
+  if (isAll) {
+    autoTable(doc, {
+      startY: cursor,
+      head: [['Account', 'Opening', 'Receipts', 'Expenses', 'Closing']],
+      body: report.accounts.map((account) => [
+        account.account,
+        money(account.openingBalance, unicodeFont),
+        money(account.receipts, unicodeFont),
+        money(account.expenses, unicodeFont),
+        money(account.closingBalance, unicodeFont),
+      ]),
+      foot: [
+        [
+          'Total',
+          money(report.totals.openingBalance, unicodeFont),
+          money(report.totals.receipts, unicodeFont),
+          money(report.totals.expenses, unicodeFont),
+          money(report.totals.closingBalance, unicodeFont),
+        ],
+      ],
+      ...PDF_OPTIONS(unicodeFont),
+      headStyles: { fillColor: [37, 99, 235] },
+      footStyles: { fillColor: [241, 245, 249], textColor: 15, fontStyle: 'bold' },
+      columnStyles: {
+        1: { halign: 'right' },
+        2: { halign: 'right' },
+        3: { halign: 'right' },
+        4: { halign: 'right' },
+      },
+    });
+    cursor = finalY(doc) + 18;
+  }
+
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  for (const account of report.accounts) {
+    if (isAll) {
+      // Keep the account heading together with its statement.
+      if (cursor > pageHeight - 140) {
+        doc.addPage();
+        cursor = 60;
+      }
+      doc.setFontSize(12);
+      doc.text(account.account, 40, cursor);
+      cursor += 10;
+    }
+
+    const body = account.transactions.map((tx) => [
+      formatDateDMY(tx.date),
+      tx.description,
+      tx.account,
+      tx.typeLabel,
+      tx.receipt === null ? '' : money(tx.receipt, unicodeFont),
+      tx.expense === null ? '' : money(tx.expense, unicodeFont),
+      money(tx.balance, unicodeFont),
+    ]);
+
+    autoTable(doc, {
+      startY: cursor,
+      head: [['Date', 'Description', 'Account', 'Type', 'Receipt', 'Expense', 'Balance']],
+      body: body.length
+        ? body
+        : [['No transactions', '', '', '', '', '', money(account.closingBalance, unicodeFont)]],
+      foot: [
+        [
+          'Total',
+          '',
+          '',
+          '',
+          money(account.receipts, unicodeFont),
+          money(account.expenses, unicodeFont),
+          money(account.closingBalance, unicodeFont),
+        ],
+      ],
+      ...PDF_OPTIONS(unicodeFont),
+      headStyles: { fillColor: [37, 99, 235] },
+      footStyles: { fillColor: [241, 245, 249], textColor: 15, fontStyle: 'bold' },
+      columnStyles: {
+        4: { halign: 'right' },
+        5: { halign: 'right' },
+        6: { halign: 'right' },
+      },
+    });
+
+    cursor = finalY(doc) + 18;
+  }
+
+  const rawSlug = report.scope === 'all' ? 'all' : (report.accounts[0]?.account ?? report.scope);
+  const slug =
+    rawSlug.toLowerCase().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'account';
+  doc.save(`cashflow-ledger-report-${slug}-${timestampSuffix()}.pdf`);
+}
+
+/** Shared shape of the Ledger / A/C summary report (see `features/ledger/ledgerReport.ts`). */
+export interface LedgerSummaryPdfInput {
+  title: string;
+  subtitle: string;
+  from: string;
+  to: string;
+  scope: 'all' | string;
+  totals: {
+    transactions: number;
+    openingBalance: number;
+    receipts: number;
+    expenses: number;
+    closingBalance: number;
+  };
+  accounts: readonly {
+    accountId: string;
+    account: string;
+    transactions: number;
+    openingBalance: number;
+    receipts: number;
+    expenses: number;
+    closingBalance: number;
+  }[];
+}
+
+/**
+ * Ledger / A/C summary report — a single table with one row per account
+ * (transactions count, opening, receipts, expenses, closing) and a Total footer.
+ */
+export async function exportLedgerSummaryPdf(report: LedgerSummaryPdfInput): Promise<void> {
+  const { doc, unicodeFont } = await createPdf();
+  const y = header(doc, report.title, report.subtitle);
+
+  autoTable(doc, {
+    startY: y,
+    head: [['Account', 'Transactions', 'Opening', 'Receipts', 'Expenses', 'Closing']],
+    body: report.accounts.map((account) => [
+      account.account,
+      String(account.transactions),
+      money(account.openingBalance, unicodeFont),
+      money(account.receipts, unicodeFont),
+      money(account.expenses, unicodeFont),
+      money(account.closingBalance, unicodeFont),
+    ]),
+    foot: [
+      [
+        'Total',
+        String(report.totals.transactions),
+        money(report.totals.openingBalance, unicodeFont),
+        money(report.totals.receipts, unicodeFont),
+        money(report.totals.expenses, unicodeFont),
+        money(report.totals.closingBalance, unicodeFont),
+      ],
+    ],
+    ...PDF_OPTIONS(unicodeFont),
+    headStyles: { fillColor: [37, 99, 235] },
+    footStyles: { fillColor: [241, 245, 249], textColor: 15, fontStyle: 'bold' },
+    columnStyles: {
+      1: { halign: 'right' },
+      2: { halign: 'right' },
+      3: { halign: 'right' },
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+    },
+  });
+
+  const rawSlug = report.scope === 'all' ? 'all' : (report.accounts[0]?.account ?? report.scope);
+  const slug =
+    rawSlug.toLowerCase().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'account';
+  doc.save(`cashflow-ledger-summary-${slug}-${timestampSuffix()}.pdf`);
+}
+
 /**
  * `budget_pdf_export.dart` — budget header, totals and the per-item variance table.
  */
@@ -176,65 +395,284 @@ export async function exportBudgetPdf(
   doc.save(`cashflow-budget-${timestampSuffix()}.pdf`);
 }
 
-/** `monthly_pdf_export.dart` — a one-month statement with account breakdowns. */
-export async function exportMonthlyPdf({
-  year,
-  monthLabel,
-  summary,
-  accountNames,
-}: {
+/** Shared shape of the monthly report (see `features/cashbook/monthly/monthlyReport.ts`). */
+export interface MonthlyReportPdfInput {
   year: number;
-  monthLabel: string;
-  summary: {
+  scope: 'all' | number;
+  title: string;
+  subtitle: string;
+  totals: {
     openingBalance: number;
     receipts: number;
     expenses: number;
     closingBalance: number;
-    receiptsByAccount: Record<string, number>;
-    expensesByAccount: Record<string, number>;
   };
-  accountNames: Record<string, string>;
-}): Promise<void> {
+  months: readonly {
+    monthKey: string;
+    month: number;
+    shortLabel: string;
+    label: string;
+    openingBalance: number;
+    receipts: number;
+    expenses: number;
+    closingBalance: number;
+    transactions: readonly {
+      date: string;
+      description: string;
+      account: string;
+      typeLabel: string;
+      receipt: number | null;
+      expense: number | null;
+    }[];
+    receiptsByAccount: readonly { accountId: string; account: string; amount: number }[];
+    expensesByAccount: readonly { accountId: string; account: string; amount: number }[];
+  }[];
+}
+
+/**
+ * `monthly_pdf_export.dart` — the monthly cash book report. A single-month scope
+ * renders the summary + that month's transactions table + account breakdown
+ * tables; the `'all'` scope adds a 12-month overview table (with totals footer)
+ * and one section per month that had activity: all transactions of the month,
+ * then the receipts/expenses by account.
+ */
+export async function exportMonthlyReportPdf(report: MonthlyReportPdfInput): Promise<void> {
   const { doc, unicodeFont } = await createPdf();
-  const y = header(doc, `Monthly statement · ${monthLabel} ${year}`, 'CashFlow');
+  const y = header(doc, report.title, report.subtitle);
 
   doc.setFontSize(10);
   const lines = [
-    `Opening balance: ${money(summary.openingBalance, unicodeFont)}`,
-    `Receipts: ${money(summary.receipts, unicodeFont)}`,
-    `Expenses: ${money(summary.expenses, unicodeFont)}`,
-    `Closing balance: ${money(summary.closingBalance, unicodeFont)}`,
+    `Opening balance: ${money(report.totals.openingBalance, unicodeFont)}`,
+    `Receipts: ${money(report.totals.receipts, unicodeFont)}`,
+    `Expenses: ${money(report.totals.expenses, unicodeFont)}`,
+    `Closing balance: ${money(report.totals.closingBalance, unicodeFont)}`,
   ];
   lines.forEach((line, index) => doc.text(line, 40, y + index * 14));
 
-  const receiptsBody = Object.entries(summary.receiptsByAccount).map(([id, amount]) => [
-    accountNames[id] ?? id,
-    money(amount, unicodeFont),
-  ]);
-  const expensesBody = Object.entries(summary.expensesByAccount).map(([id, amount]) => [
-    accountNames[id] ?? id,
-    money(amount, unicodeFont),
-  ]);
+  const isYear = report.months.length > 1;
+  let cursor = y + lines.length * 14 + 10;
+
+  if (isYear) {
+    autoTable(doc, {
+      startY: cursor,
+      head: [['Month', 'Opening', 'Receipts', 'Expenses', 'Closing']],
+      body: report.months.map((month) => [
+        month.label,
+        money(month.openingBalance, unicodeFont),
+        money(month.receipts, unicodeFont),
+        money(month.expenses, unicodeFont),
+        money(month.closingBalance, unicodeFont),
+      ]),
+      foot: [
+        [
+          'Total',
+          money(report.totals.openingBalance, unicodeFont),
+          money(report.totals.receipts, unicodeFont),
+          money(report.totals.expenses, unicodeFont),
+          money(report.totals.closingBalance, unicodeFont),
+        ],
+      ],
+      ...PDF_OPTIONS(unicodeFont),
+      headStyles: { fillColor: [37, 99, 235] },
+      footStyles: { fillColor: [241, 245, 249], textColor: 15, fontStyle: 'bold' },
+      columnStyles: {
+        1: { halign: 'right' },
+        2: { halign: 'right' },
+        3: { halign: 'right' },
+        4: { halign: 'right' },
+      },
+    });
+    cursor = finalY(doc) + 18;
+  }
+
+  const detail = isYear
+    ? report.months.filter(
+        (month) => month.receiptsByAccount.length > 0 || month.expensesByAccount.length > 0,
+      )
+    : report.months;
+
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  for (const month of detail) {
+    if (isYear) {
+      // Keep the month heading together with its tables.
+      if (cursor > pageHeight - 140) {
+        doc.addPage();
+        cursor = 60;
+      }
+      doc.setFontSize(12);
+      doc.text(month.label, 40, cursor);
+      cursor += 10;
+    }
+
+    // All transactions of the month, oldest first, with a totals footer.
+    const transactionBody = month.transactions.map((tx) => [
+      formatDateDMY(tx.date),
+      tx.description,
+      tx.account,
+      tx.typeLabel,
+      tx.receipt === null ? '' : money(tx.receipt, unicodeFont),
+      tx.expense === null ? '' : money(tx.expense, unicodeFont),
+    ]);
+
+    autoTable(doc, {
+      startY: cursor,
+      head: [['Date', 'Description', 'Account', 'Type', 'Receipt', 'Expense']],
+      body: transactionBody.length ? transactionBody : [['No transactions', '', '', '', '', '']],
+      foot: [
+        [
+          'Total',
+          '',
+          '',
+          '',
+          money(month.receipts, unicodeFont),
+          money(month.expenses, unicodeFont),
+        ],
+      ],
+      ...PDF_OPTIONS(unicodeFont),
+      headStyles: { fillColor: [37, 99, 235] },
+      footStyles: { fillColor: [241, 245, 249], textColor: 15, fontStyle: 'bold' },
+      columnStyles: {
+        4: { halign: 'right' },
+        5: { halign: 'right' },
+      },
+    });
+
+    const receiptsBody = month.receiptsByAccount.map((row) => [
+      row.account,
+      money(row.amount, unicodeFont),
+    ]);
+    const expensesBody = month.expensesByAccount.map((row) => [
+      row.account,
+      money(row.amount, unicodeFont),
+    ]);
+
+    autoTable(doc, {
+      startY: finalY(doc) + 12,
+      head: [['Receipts by account', 'Amount']],
+      body: receiptsBody.length ? receiptsBody : [['No receipts', money(0, unicodeFont)]],
+      ...PDF_OPTIONS(unicodeFont),
+      headStyles: { fillColor: [22, 163, 74] },
+      columnStyles: { 1: { halign: 'right' } },
+    });
+
+    autoTable(doc, {
+      startY: finalY(doc) + 10,
+      head: [['Expenses by account', 'Amount']],
+      body: expensesBody.length ? expensesBody : [['No expenses', money(0, unicodeFont)]],
+      ...PDF_OPTIONS(unicodeFont),
+      headStyles: { fillColor: [220, 38, 38] },
+      columnStyles: { 1: { halign: 'right' } },
+    });
+
+    cursor = finalY(doc) + 18;
+  }
+
+  const slug = report.scope === 'all' ? 'all' : String(report.scope).padStart(2, '0');
+  doc.save(`cashflow-monthly-report-${report.year}-${slug}-${timestampSuffix()}.pdf`);
+}
+
+/** Shared shape of the cash-book report (see `features/cashbook/cashbookReport.ts`). */
+export interface CashbookReportPdfInput {
+  year: number;
+  title: string;
+  subtitle: string;
+  summary: {
+    openingBalance: number;
+    newIncome: number;
+    totalIncome: number;
+    expenditure: number;
+    balance: number;
+  };
+  entries: readonly {
+    date: string;
+    description: string;
+    account: string;
+    typeLabel: string;
+    receipt: number | null;
+    expense: number | null;
+  }[];
+  months: readonly {
+    label: string;
+    openingBalance: number;
+    receipts: number;
+    expenses: number;
+    closingBalance: number;
+  }[];
+}
+
+/**
+ * Cash-book report (`export_utility.dart` → `generateCashbookPdf`) — the summary
+ * block, one row per entry with separate receipt/expense columns and a totals
+ * footer, then the monthly totals table.
+ */
+export async function exportCashbookReportPdf(report: CashbookReportPdfInput): Promise<void> {
+  const { doc, unicodeFont } = await createPdf();
+  const y = header(doc, report.title, report.subtitle);
+
+  doc.setFontSize(10);
+  const lines = [
+    `Opening balance: ${money(report.summary.openingBalance, unicodeFont)}`,
+    `New income (receipts): ${money(report.summary.newIncome, unicodeFont)}`,
+    `Total income: ${money(report.summary.totalIncome, unicodeFont)}`,
+    `Expenditure: ${money(report.summary.expenditure, unicodeFont)}`,
+    `Balance: ${money(report.summary.balance, unicodeFont)}`,
+  ];
+  lines.forEach((line, index) => doc.text(line, 40, y + index * 14));
 
   autoTable(doc, {
     startY: y + lines.length * 14 + 10,
-    head: [['Receipts by account', 'Amount']],
-    body: receiptsBody.length ? receiptsBody : [['No receipts', money(0, unicodeFont)]],
+    head: [['Date', 'Description', 'Account', 'Type', 'Receipt', 'Expense']],
+    body: report.entries.map((row) => [
+      formatDateDMY(row.date),
+      row.description,
+      row.account,
+      row.typeLabel,
+      row.receipt === null ? '' : money(row.receipt, unicodeFont),
+      row.expense === null ? '' : money(row.expense, unicodeFont),
+    ]),
+    foot: [
+      [
+        'Total',
+        '',
+        '',
+        '',
+        money(report.summary.newIncome, unicodeFont),
+        money(report.summary.expenditure, unicodeFont),
+      ],
+    ],
     ...PDF_OPTIONS(unicodeFont),
-    headStyles: { fillColor: [22, 163, 74] },
-    columnStyles: { 1: { halign: 'right' } },
+    headStyles: { fillColor: [37, 99, 235] },
+    footStyles: { fillColor: [241, 245, 249], textColor: 15, fontStyle: 'bold' },
+    columnStyles: {
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+    },
   });
 
-  autoTable(doc, {
-    startY: finalY(doc) + 14,
-    head: [['Expenses by account', 'Amount']],
-    body: expensesBody.length ? expensesBody : [['No expenses', money(0, unicodeFont)]],
-    ...PDF_OPTIONS(unicodeFont),
-    headStyles: { fillColor: [220, 38, 38] },
-    columnStyles: { 1: { halign: 'right' } },
-  });
+  if (report.months.length > 0) {
+    autoTable(doc, {
+      startY: finalY(doc) + 16,
+      head: [['Month', 'Opening', 'Receipts', 'Expenses', 'Closing']],
+      body: report.months.map((month) => [
+        month.label,
+        money(month.openingBalance, unicodeFont),
+        money(month.receipts, unicodeFont),
+        money(month.expenses, unicodeFont),
+        money(month.closingBalance, unicodeFont),
+      ]),
+      ...PDF_OPTIONS(unicodeFont),
+      headStyles: { fillColor: [37, 99, 235] },
+      columnStyles: {
+        1: { halign: 'right' },
+        2: { halign: 'right' },
+        3: { halign: 'right' },
+        4: { halign: 'right' },
+      },
+    });
+  }
 
-  doc.save(`cashflow-monthly-${year}-${monthLabel.toLowerCase()}.pdf`);
+  doc.save(`cashflow-cashbook-report-${report.year}-${timestampSuffix()}.pdf`);
 }
 
 /** Generic table PDF used by the cash-book / accounts exports. */

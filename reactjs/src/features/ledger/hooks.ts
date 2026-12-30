@@ -1,10 +1,13 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { monthEnd, monthStart, toDateOnly } from '@/lib/date';
+import { toDateOnly } from '@/lib/date';
 import { useAccounts } from '@/features/accounts/hooks';
 import { rootAccounts } from '@/features/accounts/accountTree';
 import { useSelectedYear } from '@/hooks/useSelectedYear';
-import { fetchLedger } from './api';
+import { fetchLedgerOpening } from './api';
+import { calendarPeriod, useLedgerPeriod } from './period';
+import { selectLedger } from './ledgerTotals';
+import { round2 } from '@/lib/utils';
 import type { LedgerEntry } from '@/types';
 
 export interface LedgerFilters {
@@ -16,33 +19,46 @@ export interface LedgerFilters {
   sortOrder: 'newest' | 'oldest';
 }
 
-/** Default range is the current month, exactly like the Flutter controller. */
-export function defaultLedgerFilters(): LedgerFilters {
-  const now = new Date();
-  return {
-    accountId: '',
-    from: monthStart(now.getFullYear(), now.getMonth() + 1),
-    to: monthEnd(now.getFullYear(), now.getMonth() + 1),
-    viewMode: 'flat',
-    sortOrder: 'newest',
-  };
+export function defaultLedgerFilters(year: number): LedgerFilters {
+  return { accountId: '', ...calendarPeriod(year), viewMode: 'flat', sortOrder: 'newest' };
 }
 
 export function useLedger(filters: LedgerFilters) {
-  return useQuery({
-    queryKey: [
-      'ledger',
-      toDateOnly(filters.from),
-      toDateOnly(filters.to),
-      filters.accountId || 'all',
-    ],
-    queryFn: () =>
-      fetchLedger({
-        from: filters.from,
-        to: filters.to,
-        accountId: filters.accountId || null,
-      }),
+  const report = useLedgerReportData(filters.from, filters.to);
+  const accounts = useAccounts();
+  const data = React.useMemo(
+    () => accounts.data && report.data
+      ? selectLedger(accounts.data, report.data, filters.accountId)
+      : undefined,
+    [accounts.data, report.data, filters.accountId],
+  );
+  return {
+    data,
+    isLoading: accounts.isLoading || report.isLoading,
+    isError: accounts.isError || report.isError,
+    error: accounts.error ?? report.error,
+    refetch: () => Promise.all([accounts.refetch(), report.refetch()]),
+  };
+}
+
+export function useLedgerReportData(from: Date, to: Date, enabled = true) {
+  const period = useLedgerPeriod(from, to, enabled);
+  const opening = useQuery({
+    queryKey: ['ledger', 'opening', toDateOnly(from)],
+    queryFn: () => fetchLedgerOpening(from),
+    enabled,
   });
+  const data = React.useMemo(
+    () => period.data && opening.data ? { ...period.data, openingRows: opening.data } : undefined,
+    [period.data, opening.data],
+  );
+  return {
+    data,
+    isLoading: period.isLoading || opening.isLoading,
+    isError: period.isError || opening.isError,
+    error: period.error ?? opening.error,
+    refetch: () => Promise.all([period.refetch(), opening.refetch()]),
+  };
 }
 
 /**
@@ -73,7 +89,7 @@ export function withRunningBalance(
 
   let running = openingBalance;
   const rowsAscending = ascending.map((entry) => {
-    running += entry.type === 'debit' ? entry.amount : -entry.amount;
+    running = round2(running + (entry.type === 'debit' ? entry.amount : -entry.amount));
     return { entry, running };
   });
 
@@ -86,5 +102,5 @@ export function withRunningBalance(
 
   const rows = sortOrder === 'newest' ? rowsAscending.slice().reverse() : rowsAscending;
 
-  return { rows, closing: running, totalReceipts, totalExpenses };
+  return { rows, closing: running, totalReceipts: round2(totalReceipts), totalExpenses: round2(totalExpenses) };
 }

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Download, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
+import { BookOpen, Download, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +10,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -32,21 +33,33 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { dateInputValue, monthKey, parseDateOnly, formatDateDMY } from '@/lib/date';
 import { formatCurrency, formatMonthKey } from '@/lib/format';
+import { useSelectedYear } from '@/hooks/useSelectedYear';
 import { ENTRY_TYPE_LABELS } from '@/lib/constants';
 import { exportSheets } from '@/export/excel';
 import { exportCsv, csvFilename } from '@/export/csv';
 import { exportLedgerPdf } from '@/export/pdf';
 import { defaultLedgerFilters, useLedger, useLedgerAccountOptions, withRunningBalance } from './hooks';
 import type { LedgerRow } from './hooks';
+import { LedgerReportExportDialog } from './LedgerReportExportDialog';
 
 /**
  * Port of `ledger/ui/ledger_screen.dart` — account filter (with sub-account
  * roll-up), date range, grouped/flat view, sort order, opening balance and a
  * running balance per row.
+ *
+ * The Export menu downloads the rows currently on screen; **A/C report…** opens
+ * the account-wise Ledger / A/C report (all accounts or one account) for the
+ * **selected year** (1 January – 31 December).
  */
 export default function LedgerPage() {
+  const year = useSelectedYear();
+  return <YearLedger key={year} year={year} />;
+}
+
+function YearLedger({ year }: { year: number }) {
   const navigate = useNavigate();
-  const [filters, setFilters] = React.useState(defaultLedgerFilters);
+  const [filters, setFilters] = React.useState(() => defaultLedgerFilters(year));
+  const [reportOpen, setReportOpen] = React.useState(false);
   const ledger = useLedger(filters);
   const accounts = useLedgerAccountOptions();
 
@@ -146,6 +159,11 @@ export default function LedgerPage() {
                 <DropdownMenuItem onSelect={handleExportCsv}>
                   <FileSpreadsheet />
                   CSV
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setReportOpen(true)}>
+                  <BookOpen />
+                  A/C report…
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -283,6 +301,14 @@ export default function LedgerPage() {
         </Card>
       )}
 
+      {reportOpen && (
+        <LedgerReportExportDialog
+          open
+          onOpenChange={setReportOpen}
+          year={year}
+          defaultAccountId={filters.accountId || 'all'}
+        />
+      )}
     </div>
   );
 }

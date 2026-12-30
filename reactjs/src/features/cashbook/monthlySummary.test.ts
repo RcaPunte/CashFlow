@@ -6,6 +6,7 @@ import {
   computeMonthlyTotals,
   groupEntriesByMonth,
   parseMonthKey,
+  sumEntryTotals,
 } from './monthlySummary';
 import type { Entry } from '@/types';
 
@@ -136,6 +137,32 @@ describe('computeAnnualChart (annualChartProvider)', () => {
       totalIncome: 0,
       netBalance: 0,
     });
+  });
+});
+
+describe('sumEntryTotals (cash-book list totals)', () => {
+  it('sums debits as income and credits as expenditure', () => {
+    const totals = sumEntryTotals([
+      entry({ date: '2025-01-05', amount: 1_000, type: 'debit' }),
+      entry({ date: '2025-01-20', amount: 250, type: 'debit' }),
+      entry({ date: '2025-02-01', amount: 400, type: 'credit' }),
+    ]);
+
+    expect(totals).toEqual({ income: 1_250, expenses: 400, net: 850 });
+  });
+
+  it('returns zeros for an empty list', () => {
+    expect(sumEntryTotals([])).toEqual({ income: 0, expenses: 0, net: 0 });
+  });
+
+  it('rounds away float dust and can go negative', () => {
+    const totals = sumEntryTotals([
+      entry({ date: '2025-01-01', amount: 0.1, type: 'debit' }),
+      entry({ date: '2025-01-02', amount: 0.2, type: 'debit' }),
+      entry({ date: '2025-01-03', amount: 1.05, type: 'credit' }),
+    ]);
+
+    expect(totals).toEqual({ income: 0.3, expenses: 1.05, net: -0.75 });
   });
 });
 
