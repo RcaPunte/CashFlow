@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, LogOut } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { ErrorState, LoadingState } from '@/components/states';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { OrganizationForm } from './OrganizationForm';
 import { useProfile, useSaveProfile } from './useProfile';
 
 /**
@@ -19,6 +20,8 @@ import { useProfile, useSaveProfile } from './useProfile';
  */
 export default function ProfilePage() {
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const organizationFirst = hash === '#organization';
   const { user, signOut } = useAuth();
   const profileQuery = useProfile();
   const saveProfile = useSaveProfile();
@@ -59,6 +62,8 @@ export default function ProfilePage() {
           </>
         }
       />
+
+      {organizationFirst && <OrganizationForm key={user?.id} />}
 
       {profileQuery.isLoading ? (
         <LoadingState label="Loading profile…" />
@@ -114,6 +119,7 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
       )}
+      {!organizationFirst && <OrganizationForm key={user?.id} />}
     </div>
   );
 }

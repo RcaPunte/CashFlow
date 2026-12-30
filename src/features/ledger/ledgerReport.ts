@@ -71,6 +71,7 @@ export interface LedgerReport {
   from: string;
   to: string;
   scope: LedgerReportScope;
+  yearOpening?: number;
   totals: LedgerReportTotals;
   /** One entry for a single account, one per active account for `'all'`. */
   accounts: LedgerReportAccount[];
@@ -188,6 +189,7 @@ export function mapLedgerAccounts(
 export function buildLedgerReport({
   entries,
   openingRows,
+  yearOpening,
   accounts,
   allAccounts,
   scope = 'all',
@@ -198,6 +200,7 @@ export function buildLedgerReport({
   entries: readonly LedgerEntry[];
   /** `{ account_id, amount, type }` rows dated strictly before `from`. */
   openingRows: readonly LedgerOpeningRow[];
+  yearOpening?: number;
   /** Accounts of the selected year — the report's rows. */
   accounts: readonly Account[];
   /** Every account of every year — maps prior-year ids onto `accounts`. */
@@ -207,7 +210,7 @@ export function buildLedgerReport({
   to: Date;
 }): LedgerReport {
   const { opening, rangeEntries, resolveName } = mapLedgerAccounts(
-    accounts, allAccounts, entries, openingRows,
+    accounts, allAccounts, entries, yearOpening == null ? openingRows : [],
   );
 
   const buildAccount = (
@@ -301,7 +304,13 @@ export function buildLedgerReport({
     closingBalance: round2(sum(sections.map((section) => section.closingBalance))),
   };
 
+  // The dashboard opening belongs to the full year, never to an individual A/C.
+  if (scope === 'all' && yearOpening != null) {
+    totals.openingBalance = round2(yearOpening);
+    totals.closingBalance = round2(totals.openingBalance + totals.receipts - totals.expenses);
+  }
   return {
+    yearOpening: scope === 'all' ? yearOpening : undefined,
     title: 'Ledger / A/C report',
     subtitle: `${scope === 'all' ? 'All accounts' : resolveName(scope)} · ${formatDateDMY(from)} – ${formatDateDMY(to)}`,
     from: toDateOnly(from),
@@ -310,6 +319,16 @@ export function buildLedgerReport({
     totals,
     accounts: sections,
   };
+}
+
+// Include a separate reconciliation line only in overview tables. It is not a
+// posting and must never create an account statement or a transaction.
+export function overviewRows<T>(report: { accounts: readonly T[]; yearOpening?: number }) {
+  if (report.yearOpening == null) return report.accounts;
+  return [{
+    account: 'Annual opening balance', transactions: 0, openingBalance: report.yearOpening,
+    receipts: 0, expenses: 0, closingBalance: report.yearOpening,
+  }, ...report.accounts];
 }
 
 /**
@@ -332,7 +351,7 @@ export function ledgerReportCsvRows(report: LedgerReport): (string | number)[][]
     rows.push(
       [],
       ['Account', 'Opening', 'Receipts', 'Expenses', 'Closing'],
-      ...report.accounts.map((account) => [
+      ...overviewRows(report).map((account) => [
         account.account,
         account.openingBalance,
         account.receipts,
@@ -399,6 +418,7 @@ export interface LedgerSummaryReport {
   from: string;
   to: string;
   scope: LedgerReportScope;
+  yearOpening?: number;
   totals: LedgerSummaryTotals;
   /** One row per account (or the single account with its sub-accounts rolled up). */
   accounts: LedgerSummaryAccount[];
@@ -408,6 +428,7 @@ export interface LedgerSummaryReport {
 export function buildLedgerSummaryReport({
   entries,
   openingRows,
+  yearOpening,
   accounts,
   allAccounts,
   scope = 'all',
@@ -416,6 +437,7 @@ export function buildLedgerSummaryReport({
 }: {
   entries: readonly LedgerEntry[];
   openingRows: readonly LedgerOpeningRow[];
+  yearOpening?: number;
   accounts: readonly Account[];
   /** Every account of every year — maps prior-year ids onto `accounts`. */
   allAccounts?: readonly Account[];
@@ -426,6 +448,7 @@ export function buildLedgerSummaryReport({
   const detailed = buildLedgerReport({
     entries,
     openingRows,
+    yearOpening,
     accounts,
     allAccounts,
     scope,
@@ -444,6 +467,7 @@ export function buildLedgerSummaryReport({
   }));
 
   return {
+    yearOpening: detailed.yearOpening,
     title: 'Ledger / A/C summary report',
     subtitle: detailed.subtitle,
     from: detailed.from,
@@ -466,7 +490,7 @@ export function ledgerSummaryCsvRows(report: LedgerSummaryReport): (string | num
     [report.title, report.subtitle],
     [],
     ['Account', 'Transactions', 'Opening', 'Receipts', 'Expenses', 'Closing'],
-    ...report.accounts.map((row) => [
+    ...overviewRows(report).map((row) => [
       row.account,
       row.transactions,
       row.openingBalance,

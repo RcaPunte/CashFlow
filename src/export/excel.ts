@@ -1,3 +1,4 @@
+import { overviewRows } from '@/features/ledger/ledgerReport';
 import * as XLSX from 'xlsx';
 import { downloadBlob, timestampSuffix } from '@/lib/download';
 import { toDateOnly } from '@/lib/date';
@@ -17,10 +18,16 @@ export interface SheetSpec {
 }
 
 /** Build an `.xlsx` workbook from one or more sheets and download it. */
-export function exportSheets(sheets: SheetSpec[], filename: string): void {
+export function exportSheets(sheets: SheetSpec[], filename: string, organisation = ''): void {
   const workbook = XLSX.utils.book_new();
   for (const sheet of sheets) {
-    const worksheet = XLSX.utils.aoa_to_sheet(sheet.rows);
+    const name = organisation.trim();
+    const worksheet = XLSX.utils.aoa_to_sheet(name ? [[name], ...sheet.rows] : sheet.rows);
+    if (name) {
+      const last = XLSX.utils.decode_range(worksheet['!ref'] ?? 'A1').e.c;
+      if (last) worksheet['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: last } }];
+      worksheet['!cols'] = [{ wch: Math.max(24, Math.ceil(name.length / (last + 1))) }];
+    }
     // Sheet names are capped at 31 chars by the format.
     XLSX.utils.book_append_sheet(workbook, worksheet, sheet.name.slice(0, 31));
   }
@@ -38,6 +45,7 @@ export function exportAccountsExcel(
   accounts: readonly Account[],
   totals: Record<string, AccountTotals>,
   year: number,
+  organisation = '',
 ): void {
   const rows: Cell[][] = [
     ['Account', 'Type', 'Parent', 'Limit', 'Limit period', 'Money in', 'Money out', 'Balance'],
@@ -56,11 +64,11 @@ export function exportAccountsExcel(
       total.in - total.out,
     ]);
   }
-  exportSheets([{ name: `Accounts ${year}`, rows }], `cashflow-accounts-${year}.xlsx`);
+  exportSheets([{ name: `Accounts ${year}`, rows }], `cashflow-accounts-${year}.xlsx`, organisation);
 }
 
 /** The cash book for a year, newest first. */
-export function exportEntriesExcel(entries: readonly Entry[], year: number): void {
+export function exportEntriesExcel(entries: readonly Entry[], year: number, organisation = ''): void {
   const rows: Cell[][] = [
     ['Date', 'Description', 'Account', 'Type', 'Amount', 'Signed amount'],
   ];
@@ -74,7 +82,7 @@ export function exportEntriesExcel(entries: readonly Entry[], year: number): voi
       entry.type === 'debit' ? entry.amount : -entry.amount,
     ]);
   }
-  exportSheets([{ name: `Cash book ${year}`, rows }], `cashflow-cashbook-${year}.xlsx`);
+  exportSheets([{ name: `Cash book ${year}`, rows }], `cashflow-cashbook-${year}.xlsx`, organisation);
 }
 
 /** Shared shape of the Ledger / A/C report (see `features/ledger/ledgerReport.ts`). */
@@ -84,6 +92,7 @@ export interface LedgerReportExcelInput {
   from: string;
   to: string;
   scope: 'all' | string;
+  yearOpening?: number;
   totals: {
     openingBalance: number;
     receipts: number;
@@ -130,7 +139,7 @@ function uniqueSheetName(raw: string, used: Set<string>): string {
  * account writes just its statement sheet. Each account sheet carries the
  * summary block, every transaction with its running balance and a TOTAL row.
  */
-export function exportLedgerReportExcel(report: LedgerReportExcelInput): void {
+export function exportLedgerReportExcel(report: LedgerReportExcelInput, organisation = ''): void {
   const isAll = report.scope === 'all';
   const sheets: SheetSpec[] = [];
   const used = new Set<string>();
@@ -148,7 +157,7 @@ export function exportLedgerReportExcel(report: LedgerReportExcelInput): void {
         ['Closing balance', report.totals.closingBalance],
         [],
         ['Account', 'Opening', 'Receipts', 'Expenses', 'Closing'],
-        ...report.accounts.map((account) => [
+        ...overviewRows(report).map((account) => [
           account.account,
           account.openingBalance,
           account.receipts,
@@ -194,7 +203,7 @@ export function exportLedgerReportExcel(report: LedgerReportExcelInput): void {
 
   const rawSlug = isAll ? 'all' : (report.accounts[0]?.account ?? report.scope);
   const slug = rawSlug.toLowerCase().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'account';
-  exportSheets(sheets, `cashflow-ledger-report-${slug}-${timestampSuffix()}.xlsx`);
+  exportSheets(sheets, `cashflow-ledger-report-${slug}-${timestampSuffix()}.xlsx`, organisation);
 }
 
 /** Shared shape of the Ledger / A/C summary report (see `features/ledger/ledgerReport.ts`). */
@@ -204,6 +213,7 @@ export interface LedgerSummaryExcelInput {
   from: string;
   to: string;
   scope: 'all' | string;
+  yearOpening?: number;
   totals: {
     transactions: number;
     openingBalance: number;
@@ -226,12 +236,12 @@ export interface LedgerSummaryExcelInput {
  * Ledger / A/C summary report — one `Summary` sheet with a row per account
  * (transactions count, opening, receipts, expenses, closing) and a Total row.
  */
-export function exportLedgerSummaryExcel(report: LedgerSummaryExcelInput): void {
+export function exportLedgerSummaryExcel(report: LedgerSummaryExcelInput, organisation = ''): void {
   const rows: Cell[][] = [
     [report.title, report.subtitle],
     [],
     ['Account', 'Transactions', 'Opening', 'Receipts', 'Expenses', 'Closing'],
-    ...report.accounts.map((account) => [
+    ...overviewRows(report).map((account) => [
       account.account,
       account.transactions,
       account.openingBalance,
@@ -254,6 +264,7 @@ export function exportLedgerSummaryExcel(report: LedgerSummaryExcelInput): void 
   exportSheets(
     [{ name: 'Summary', rows }],
     `cashflow-ledger-summary-${slug}-${timestampSuffix()}.xlsx`,
+    organisation,
   );
 }
 
@@ -298,7 +309,7 @@ export interface MonthlyReportExcelInput {
  * activity. Each month sheet holds the statement summary, every transaction of
  * the month (with a TOTAL row) and the receipts/expenses-by-account roll-ups.
  */
-export function exportMonthlyReportExcel(report: MonthlyReportExcelInput): void {
+export function exportMonthlyReportExcel(report: MonthlyReportExcelInput, organisation = ''): void {
   const isYear = report.months.length > 1;
   const sheets: SheetSpec[] = [];
 
@@ -371,7 +382,7 @@ export function exportMonthlyReportExcel(report: MonthlyReportExcelInput): void 
   }
 
   const slug = report.scope === 'all' ? 'all' : String(report.scope).padStart(2, '0');
-  exportSheets(sheets, `cashflow-monthly-report-${report.year}-${slug}-${timestampSuffix()}.xlsx`);
+  exportSheets(sheets, `cashflow-monthly-report-${report.year}-${slug}-${timestampSuffix()}.xlsx`, organisation);
 }
 
 /** Shared shape of the cash-book report (see `features/cashbook/cashbookReport.ts`). */
@@ -409,7 +420,7 @@ export interface CashbookReportExcelInput {
  * monthly totals) and an entries sheet with receipt/expense columns and a TOTAL
  * row. Dates stay `'YYYY-MM-DD'` so the entries sheet can be re-imported.
  */
-export function exportCashbookReportExcel(report: CashbookReportExcelInput): void {
+export function exportCashbookReportExcel(report: CashbookReportExcelInput, organisation = ''): void {
   const summaryRows: Cell[][] = [
     [report.title, report.subtitle],
     [],
@@ -454,6 +465,7 @@ export function exportCashbookReportExcel(report: CashbookReportExcelInput): voi
       { name: `Entries ${report.year}`, rows: entryRows },
     ],
     `cashflow-cashbook-report-${report.year}-${timestampSuffix()}.xlsx`,
+    organisation,
   );
 }
 
@@ -471,6 +483,7 @@ export function exportBudgetExcel(
     variance: number;
     utilizationPercent: number;
   },
+  organisation = '',
 ): void {
   const header: Cell[][] = [
     ['Budget', budget.name],
@@ -508,6 +521,7 @@ export function exportBudgetExcel(
   exportSheets(
     [{ name: 'Budget summary', rows: header }, { name: 'Budget items', rows }],
     `cashflow-budget-${budget.name.replace(/[^\w-]+/g, '-').toLowerCase()}-${timestampSuffix()}.xlsx`,
+    organisation,
   );
 }
 

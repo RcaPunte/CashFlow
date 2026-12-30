@@ -1,3 +1,4 @@
+import { useReportDownload } from '@/hooks/useReportDownload';
 import * as React from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Download, FileSpreadsheet, FileText, Table2 } from 'lucide-react';
@@ -37,6 +38,7 @@ import { MonthlyReportExportDialog } from './MonthlyReportExportDialog';
  * and the header Export opens the month picker (a single month or all months).
  */
 export default function MonthlyReportListPage() {
+  const reportDownload = useReportDownload();
   const year = useSelectedYear();
   const { totals, isLoading, isError, error, refetch } = useMonthlyTotals(year);
   const entriesQuery = useEntries(year);
@@ -77,7 +79,8 @@ export default function MonthlyReportListPage() {
       scope: month,
       accountNames,
     });
-    exportMonthlyReport(report, format);
+    reportDownload.ask(`Monthly report (${format.toUpperCase()})`, name =>
+      exportMonthlyReport(report, format, name));
   }
 
   if (isLoading) return <LoadingState label="Loading reports…" />;
@@ -85,6 +88,7 @@ export default function MonthlyReportListPage() {
 
   return (
     <div className="space-y-6">
+      {reportDownload.dialog}
       <PageHeader
         title="Reports"
         description={`Monthly statements for ${year}.`}

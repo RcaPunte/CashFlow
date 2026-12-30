@@ -1,3 +1,4 @@
+import { useReportDownload } from '@/hooks/useReportDownload';
 import * as React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -72,6 +73,7 @@ import type { BudgetApprovalAction, BudgetItem } from '@/types';
 const EMPTY_ITEMS: BudgetItem[] = [];
 
 export default function BudgetDetailPage() {
+  const reportDownload = useReportDownload();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -138,7 +140,7 @@ export default function BudgetDetailPage() {
     }
   }
 
-  function exportExcel() {
+  function exportExcel(organisation: string) {
     if (!budget) return;
     exportSheets(
       [
@@ -164,12 +166,13 @@ export default function BudgetDetailPage() {
         },
       ],
       `cashflow-budget-${budget.name.replace(/[^\w-]+/g, '-').toLowerCase()}.xlsx`,
+      organisation,
     );
   }
 
-  async function exportPdf() {
+  async function exportPdf(organisation: string) {
     if (!budget) return;
-    await exportBudgetPdf(budget, items, summary);
+    await exportBudgetPdf(budget, items, summary, organisation);
   }
 
   async function confirmDeleteBudget() {
@@ -195,6 +198,7 @@ export default function BudgetDetailPage() {
 
   return (
     <div className="space-y-6">
+      {reportDownload.dialog}
       <PageHeader
         title={budget.name}
         description={`${yearLabel(budget)} · ${dateRange(budget)} · ${YEAR_TYPE_LABELS[budget.year_type]} · ${BUDGET_TYPE_LABELS[budget.type]}`}
@@ -238,11 +242,11 @@ export default function BudgetDetailPage() {
                   Edit opening balance
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => void exportPdf()}>
+                <DropdownMenuItem onSelect={() => reportDownload.ask('Budget report (PDF)', exportPdf)}>
                   <FileText />
                   Export PDF
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={exportExcel}>
+                <DropdownMenuItem onSelect={() => reportDownload.ask('Budget report (Excel)', exportExcel)}>
                   <FileSpreadsheet />
                   Export Excel
                 </DropdownMenuItem>

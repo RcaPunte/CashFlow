@@ -1,3 +1,4 @@
+import { useReportDownload } from '@/hooks/useReportDownload';
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -63,6 +64,7 @@ import type { Entry, EntryType, SortOption } from '@/types';
  * monthly receipts/expenses totals listed at the bottom (`monthlyTotalsProvider`).
  */
 export default function EntryListPage() {
+  const reportDownload = useReportDownload();
   const year = useSelectedYear();
   const navigate = useNavigate();
   const { entries, isLoading, isError, error, refetch } = useFilteredEntries(year);
@@ -94,19 +96,19 @@ export default function EntryListPage() {
     [entries, year, openingBalance.data, monthlyTotals.totals, filter],
   );
 
-  function handleExportPdf() {
+  function handleExportPdf(organisation: string) {
     if (entries.length === 0) return;
-    void exportCashbookReportPdf(report);
+    return exportCashbookReportPdf(report, organisation);
   }
 
-  function handleExportExcel() {
+  function handleExportExcel(organisation: string) {
     if (entries.length === 0) return;
-    exportCashbookReportExcel(report);
+    exportCashbookReportExcel(report, organisation);
   }
 
-  function handleExportCsv() {
+  function handleExportCsv(organisation: string) {
     if (entries.length === 0) return;
-    exportCsv(cashbookReportCsvRows(report), csvFilename(`cashflow-cashbook-report-${year}`));
+    exportCsv(cashbookReportCsvRows(report), csvFilename(`cashflow-cashbook-report-${year}`), organisation);
   }
 
   async function confirmDelete() {
@@ -120,6 +122,7 @@ export default function EntryListPage() {
 
   return (
     <div className="space-y-6">
+      {reportDownload.dialog}
       <PageHeader
         title="Cash book"
         description={`All entries for ${year}.`}
@@ -137,15 +140,15 @@ export default function EntryListPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={handleExportPdf}>
+                <DropdownMenuItem onSelect={() => reportDownload.ask('Cashbook report (PDF)', handleExportPdf)}>
                   <FileText />
                   PDF
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={handleExportExcel}>
+                <DropdownMenuItem onSelect={() => reportDownload.ask('Cashbook report (Excel)', handleExportExcel)}>
                   <FileSpreadsheet />
                   Excel
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={handleExportCsv}>
+                <DropdownMenuItem onSelect={() => reportDownload.ask('Cashbook report (CSV)', handleExportCsv)}>
                   <Table2 />
                   CSV
                 </DropdownMenuItem>

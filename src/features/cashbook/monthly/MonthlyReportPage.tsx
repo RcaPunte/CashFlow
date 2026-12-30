@@ -1,3 +1,4 @@
+import { useReportDownload } from '@/hooks/useReportDownload';
 import * as React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarRange, Download, FileSpreadsheet, FileText, Table2 } from 'lucide-react';
@@ -37,6 +38,7 @@ import { MonthlyReportExportDialog } from './MonthlyReportExportDialog';
  * statement with receipts/expenses split by account (project_docs.md §5.2).
  */
 export default function MonthlyReportPage() {
+  const reportDownload = useReportDownload();
   const params = useParams<{ month: string }>();
   const year = useSelectedYear();
   const navigate = useNavigate();
@@ -79,7 +81,8 @@ export default function MonthlyReportPage() {
 
   function handleExport(format: MonthlyReportFormat) {
     if (!summary) return;
-    exportMonthlyReport(report, format);
+    reportDownload.ask(`Monthly report (${format.toUpperCase()})`, name =>
+      exportMonthlyReport(report, format, name));
   }
 
   if (isLoading) return <LoadingState label="Loading statement…" />;
@@ -96,6 +99,7 @@ export default function MonthlyReportPage() {
 
   return (
     <div className="space-y-6">
+      {reportDownload.dialog}
       <PageHeader
         title={`${monthLabel} ${effectiveYear}`}
         description="Monthly cash statement"

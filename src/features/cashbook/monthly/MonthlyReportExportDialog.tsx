@@ -1,3 +1,5 @@
+import { ReportOrganisation } from '@/components/ReportOrganisation';
+import { useOrganization } from '@/features/profile/organization';
 import * as React from 'react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -39,6 +41,9 @@ export function MonthlyReportExportDialog({
   year: number;
   defaultScope?: MonthlyReportScope;
 }) {
+  const profile = useOrganization();
+  const [organisation, setOrganisation] = React.useState<string>();
+  const name = organisation ?? profile.name;
   const [scope, setScope] = React.useState<MonthlyReportScope>(defaultScope);
   const [format, setFormat] = React.useState<MonthlyReportFormat>('pdf');
 
@@ -57,13 +62,18 @@ export function MonthlyReportExportDialog({
   function handleOpenChange(next: boolean) {
     if (!next) {
       // Reset the form so the next open starts from the caller's default again.
+      setFailed(false);
+      setOrganisation(undefined);
       setScope(defaultScope);
       setFormat('pdf');
     }
     onOpenChange(next);
   }
 
-  function handleExport() {
+  const [busy, setBusy] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+
+  async function handleExport() {
     const report = buildMonthlyReport({
       entries: entriesQuery.data ?? [],
       yearOpeningBalance: openingQuery.data ?? 0,
@@ -71,19 +81,28 @@ export function MonthlyReportExportDialog({
       scope,
       accountNames,
     });
-    exportMonthlyReport(report, format);
-    handleOpenChange(false);
+    setBusy(true);
+    setFailed(false);
+    try {
+      await exportMonthlyReport(report, format, name.trim());
+      handleOpenChange(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Export monthly report</DialogTitle>
           <DialogDescription>
             Export a single month or all months of {year} as PDF, Excel or CSV.
           </DialogDescription>
         </DialogHeader>
+        <ReportOrganisation value={name} onChange={setOrganisation} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -121,11 +140,12 @@ export function MonthlyReportExportDialog({
           </div>
         </div>
 
+        {failed && <p role="alert">Could not create the report. Please try again.</p>}
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleExport} disabled={isLoading}>
+          <Button onClick={handleExport} disabled={isLoading || busy}>
             <Download />
             Export
           </Button>

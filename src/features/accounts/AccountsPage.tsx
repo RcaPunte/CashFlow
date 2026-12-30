@@ -1,11 +1,17 @@
+import { ReportOrganisation } from '@/components/ReportOrganisation';
+import { useReportDownload } from '@/hooks/useReportDownload';
 import * as React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Download, Plus, Wallet } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { BookOpenCheck, Download, FileText, Plus, Wallet } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/alert-dialog';
+import { useOrganization } from '@/features/profile/organization';
 import { useSelectedYear } from '@/hooks/useSelectedYear';
 import { formatCurrency } from '@/lib/format';
 import { useAccounts, useDeleteAccount } from './hooks';
@@ -13,6 +19,9 @@ import { AccountTree, defaultExpanded } from './components/AccountTree';
 import { buildAccountNodes } from './accountTree';
 import { calendarPeriod, useLedgerPeriod } from '@/features/ledger/period';
 import { LedgerReportExportDialog } from '@/features/ledger/LedgerReportExportDialog';
+import { fetchOpeningBalance } from '@/features/cashbook/openingBalanceApi';
+import { buildLedgerReport } from '@/features/ledger/ledgerReport';
+import { toastError } from '@/stores/toastStore';
 import { accountTotals } from '@/features/ledger/ledgerTotals';
 import type { Account } from '@/types';
 
@@ -22,11 +31,17 @@ import type { Account } from '@/types';
 const EMPTY_ACCOUNTS: Account[] = [];
 
 export default function AccountsPage() {
+  const reportDownload = useReportDownload();
   const year = useSelectedYear();
   const navigate = useNavigate();
   const accountsQuery = useAccounts(year);
   const { from, to } = calendarPeriod(year);
   const period = useLedgerPeriod(from, to);
+  const [exporting, setExporting] = React.useState(false);
+  const profile = useOrganization();
+  const [statementOpen, setStatementOpen] = React.useState(false);
+  const [organisation, setOrganisation] = React.useState('');
+  const [preparer, setPreparer] = React.useState('');
   const deleteAccount = useDeleteAccount();
   const [reportOpen, setReportOpen] = React.useState(false);
 
@@ -43,6 +58,38 @@ export default function AccountsPage() {
     () => period.data && accountsQuery.data ? accountTotals(accountsQuery.data, period.data) : null,
     [accountsQuery.data, period.data],
   );
+
+  async function exportAnnual(format: 'pdf' | 'xlsx' | 'annual', name = '') {
+    if (!period.data || !accountsQuery.data || exporting) return;
+    setExporting(true);
+    try {
+      const [openingBalance, pdf] = await Promise.all([
+        fetchOpeningBalance(year),
+        import('@/export/annualPdf'),
+      ]);
+      const report = buildLedgerReport({
+        ...period.data, accounts, openingRows: [], from, to,
+      });
+      if (format === 'annual') {
+        await pdf.exportAnnualPdf(report, openingBalance, name);
+      } else {
+        const details = { organisation: organisation.trim(), preparer: preparer.trim() };
+        if (format === 'pdf') {
+          const doc = await pdf.createAnnualPdf(report, openingBalance, new Date(), details);
+          doc.save(`CashFlow-Annual-Statement-${year}.pdf`);
+        } else {
+          const { exportStatementWorkbook } = await import('@/export/statementWorkbook');
+          exportStatementWorkbook(report, openingBalance, details);
+        }
+        setStatementOpen(false);
+      }
+    } catch (error) {
+      if (format === 'annual') throw error;
+      toastError('Could not export the annual report', 'Refresh the accounts and try again.');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function handleToggle(id: string) {
     const next = new Set(expanded);
@@ -64,6 +111,7 @@ export default function AccountsPage() {
 
   return (
     <div className="space-y-6">
+      {reportDownload.dialog}
       <PageHeader
         title="Accounts"
         description={`Chart of accounts for ${year}.`}
@@ -76,6 +124,27 @@ export default function AccountsPage() {
             >
               <Download />
               Export report
+            </Button>
+            <Button
+              variant="outline"
+              loading={exporting && !statementOpen}
+              disabled={!summary || accountsQuery.isError || period.isError}
+              onClick={() => reportDownload.ask(`Annual report ${year} (PDF)`, name => exportAnnual('annual', name))}
+            >
+              {!exporting && <FileText />}
+              {exporting && !statementOpen ? 'Preparing PDF…' : `Annual report ${year} (PDF)`}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={exporting || !summary || accountsQuery.isError || period.isError}
+              onClick={() => {
+                setOrganisation(profile.name);
+                setPreparer(profile.preparer);
+                setStatementOpen(true);
+              }}
+            >
+              <BookOpenCheck />
+              Annual statement
             </Button>
             <Button onClick={() => navigate('/accounts/add')}>
               <Plus />
@@ -130,8 +199,43 @@ export default function AccountsPage() {
         </Card>
       )}
 
+      <Dialog open={statementOpen} onOpenChange={open => !exporting && setStatementOpen(open)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Annual cash statement · {year}</DialogTitle>
+            <DialogDescription>
+              1 January to 31 December {year} · INR · Unaudited
+            </DialogDescription>
+          </DialogHeader>
+          <p className="text-sm">
+            Includes cash reconciliation, quarterly and monthly figures, and account activity.
+            Only the opening balance saved for {year} is used.
+          </p>
+          <ReportOrganisation value={organisation} onChange={setOrganisation} />
+          <div className="space-y-2">
+            <Label htmlFor="statement-preparer">Prepared by (optional)</Label>
+            <Input id="statement-preparer" value={preparer} maxLength={50}
+              onChange={e => setPreparer(e.target.value)} />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Changes apply to this export only.{' '}
+            <Link to="/profile#organization" className="text-primary underline underline-offset-4">
+              Edit organisation profile
+            </Link>
+          </p>
+          <DialogFooter>
+            <Button variant="outline" disabled={exporting} onClick={() => exportAnnual('xlsx')}>
+              <Download /> Download Excel
+            </Button>
+            <Button disabled={exporting} onClick={() => exportAnnual('pdf')}>
+              <Download /> Download PDF
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {reportOpen && (
-        <LedgerReportExportDialog key={year} open onOpenChange={setReportOpen} year={year} />
+        <LedgerReportExportDialog key={year} open useYearBalance onOpenChange={setReportOpen} year={year} />
       )}
 
       <ConfirmDialog

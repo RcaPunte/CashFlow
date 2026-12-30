@@ -6,8 +6,10 @@ import { downloadBlob, timestampSuffix } from '@/lib/download';
  * SheetJS (`sheet_to_csv`), which handles quoting/escaping correctly and avoids
  * another dependency.
  */
-export function exportCsv(rows: (string | number | null | undefined)[][], filename: string): void {
-  const worksheet = XLSX.utils.aoa_to_sheet(rows);
+export function exportCsv(rows: (string | number | null | undefined)[][], filename: string, organisation = ''): void {
+  const name = organisation.trim();
+  // Keep the name in a labelled text field even when it begins with a formula character.
+  const worksheet = XLSX.utils.aoa_to_sheet(name ? [[`Organisation: ${name}`], ...rows] : rows);
   const csv = XLSX.utils.sheet_to_csv(worksheet);
   downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }), filename);
 }

@@ -1,3 +1,4 @@
+import { useReportDownload } from '@/hooks/useReportDownload';
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Download, FileSpreadsheet, FileText, RefreshCw } from 'lucide-react';
@@ -57,6 +58,7 @@ export default function LedgerPage() {
 }
 
 function YearLedger({ year }: { year: number }) {
+  const reportDownload = useReportDownload();
   const navigate = useNavigate();
   const [filters, setFilters] = React.useState(() => defaultLedgerFilters(year));
   const [reportOpen, setReportOpen] = React.useState(false);
@@ -75,17 +77,17 @@ function YearLedger({ year }: { year: number }) {
 
   const subtitle = `${selectedAccountName} · ${formatDateDMY(filters.from)} – ${formatDateDMY(filters.to)}`;
 
-  function handleExportPdf() {
+  function handleExportPdf(organisation: string) {
     if (!ledger.data) return;
-    void exportLedgerPdf({
+    return exportLedgerPdf({
       title: 'Ledger statement',
       subtitle,
       openingBalance: ledger.data.openingBalance,
       entries: ledger.data.entries,
-    });
+    }, organisation);
   }
 
-  function handleExportExcel() {
+  function handleExportExcel(organisation: string) {
     if (!ledger.data) return;
     exportSheets(
       [
@@ -108,10 +110,11 @@ function YearLedger({ year }: { year: number }) {
         },
       ],
       'cashflow-ledger.xlsx',
+      organisation,
     );
   }
 
-  function handleExportCsv() {
+  function handleExportCsv(organisation: string) {
     if (!ledger.data) return;
     exportCsv(
       [
@@ -126,11 +129,13 @@ function YearLedger({ year }: { year: number }) {
         ]),
       ],
       csvFilename('cashflow-ledger'),
+      organisation,
     );
   }
 
   return (
     <div className="space-y-6">
+      {reportDownload.dialog}
       <PageHeader
         title="Ledger"
         description={subtitle}
@@ -148,15 +153,15 @@ function YearLedger({ year }: { year: number }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={handleExportPdf}>
+                <DropdownMenuItem onSelect={() => reportDownload.ask('Ledger report (PDF)', handleExportPdf)}>
                   <FileText />
                   PDF
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={handleExportExcel}>
+                <DropdownMenuItem onSelect={() => reportDownload.ask('Ledger report (Excel)', handleExportExcel)}>
                   <FileSpreadsheet />
                   Excel
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={handleExportCsv}>
+                <DropdownMenuItem onSelect={() => reportDownload.ask('Ledger report (CSV)', handleExportCsv)}>
                   <FileSpreadsheet />
                   CSV
                 </DropdownMenuItem>

@@ -16,15 +16,16 @@ import {
 export type MonthlyReportFormat = 'pdf' | 'excel' | 'csv';
 
 /** Download `report` (one month or `'all'`) in the chosen format. */
-export function exportMonthlyReport(report: MonthlyReport, format: MonthlyReportFormat): void {
+export async function exportMonthlyReport(report: MonthlyReport, format: MonthlyReportFormat, organisation = ''): Promise<void> {
   if (format === 'pdf') {
-    void exportMonthlyReportPdf(report);
+    await exportMonthlyReportPdf(report, organisation);
   } else if (format === 'excel') {
-    exportMonthlyReportExcel(report);
+    exportMonthlyReportExcel(report, organisation);
   } else {
     exportCsv(
       monthlyReportCsvRows(report),
       csvFilename(`cashflow-monthly-report-${report.year}-${monthlyReportSlug(report.scope)}`),
+      organisation,
     );
   }
 }

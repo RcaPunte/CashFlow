@@ -41,23 +41,29 @@ export function useLedger(filters: LedgerFilters) {
   };
 }
 
-export function useLedgerReportData(from: Date, to: Date, enabled = true) {
-  const period = useLedgerPeriod(from, to, enabled);
-  const opening = useQuery({
+export function useLedgerOpening(from: Date, enabled: boolean) {
+  return useQuery({
     queryKey: ['ledger', 'opening', toDateOnly(from)],
     queryFn: () => fetchLedgerOpening(from),
     enabled,
   });
+}
+
+export function useLedgerReportData(from: Date, to: Date, enabled = true, includeHistory = true) {
+  const period = useLedgerPeriod(from, to, enabled);
+  const opening = useLedgerOpening(from, enabled && includeHistory);
   const data = React.useMemo(
-    () => period.data && opening.data ? { ...period.data, openingRows: opening.data } : undefined,
-    [period.data, opening.data],
+    () => period.data && (!includeHistory || opening.data)
+      ? { ...period.data, openingRows: includeHistory ? opening.data ?? [] : [] }
+      : undefined,
+    [period.data, opening.data, includeHistory],
   );
   return {
     data,
-    isLoading: period.isLoading || opening.isLoading,
-    isError: period.isError || opening.isError,
-    error: period.error ?? opening.error,
-    refetch: () => Promise.all([period.refetch(), opening.refetch()]),
+    isLoading: period.isLoading || (includeHistory && opening.isLoading),
+    isError: period.isError || (includeHistory && opening.isError),
+    error: period.error ?? (includeHistory ? opening.error : null),
+    refetch: () => Promise.all([period.refetch(), includeHistory && opening.refetch()]),
   };
 }
 

@@ -1,3 +1,5 @@
+import { ReportOrganisation } from '@/components/ReportOrganisation';
+import { useOrganization } from '@/features/profile/organization';
 import * as React from 'react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,6 +22,7 @@ import {
 import { formatDateDMY } from '@/lib/date';
 import { rootAccounts } from '@/features/accounts/accountTree';
 import { useAccounts } from '@/features/accounts/hooks';
+import { fetchOpeningBalance } from '@/features/cashbook/openingBalanceApi';
 import { calendarPeriod } from './period';
 import { useLedgerReportData } from './hooks';
 import {
@@ -49,6 +52,7 @@ export function LedgerReportExportDialog({
   onOpenChange,
   year,
   defaultAccountId = 'all',
+  useYearBalance = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -56,15 +60,19 @@ export function LedgerReportExportDialog({
   year: number;
   /** Root account id to preselect, or `'all'`. */
   defaultAccountId?: string;
+  useYearBalance?: boolean;
 }) {
   const [kind, setKind] = React.useState<ReportKind>('summary');
+  const profile = useOrganization();
+  const [organisation, setOrganisation] = React.useState<string>();
+  const name = organisation ?? profile.name;
   const [scope, setScope] = React.useState<LedgerReportScope>(defaultAccountId);
   const [format, setFormat] = React.useState<LedgerReportFormat>('pdf');
 
   // The whole selected year — the Ledger page's from/to filter is ignored.
   const { from, to } = calendarPeriod(year);
   const accountsQuery = useAccounts(year);
-  const reportQuery = useLedgerReportData(from, to, open);
+  const reportQuery = useLedgerReportData(from, to, open, !useYearBalance);
   const accounts = React.useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
   const options = React.useMemo(() => rootAccounts(accounts), [accounts]);
 
@@ -78,7 +86,7 @@ export function LedgerReportExportDialog({
   async function handleExport() {
     const data = reportQuery.data;
     if (!data) return;
-    const params = {
+    const inputs = {
       entries: data.entries,
       openingRows: data.openingRows,
       accounts,
@@ -90,11 +98,16 @@ export function LedgerReportExportDialog({
     setExporting(true);
     setExportFailed(false);
     try {
-      const { exportLedgerReport, exportLedgerSummaryReport } = await import('./ledgerReportExport');
+      const [exports, yearOpening] = await Promise.all([
+        import('./ledgerReportExport'),
+        useYearBalance && scope === 'all' ? fetchOpeningBalance(year) : undefined,
+      ]);
+      const { exportLedgerReport, exportLedgerSummaryReport } = exports;
+      const params = { ...inputs, yearOpening };
       if (kind === 'summary') {
-        await exportLedgerSummaryReport(buildLedgerSummaryReport(params), format);
+        await exportLedgerSummaryReport(buildLedgerSummaryReport(params), format, name.trim());
       } else {
-        await exportLedgerReport(buildLedgerReport(params), format);
+        await exportLedgerReport(buildLedgerReport(params), format, name.trim());
       }
       onOpenChange(false);
     } catch {
@@ -106,13 +119,17 @@ export function LedgerReportExportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Export A/C report</DialogTitle>
           <DialogDescription>
             Report period is {period}. Each account includes its sub-accounts.
+            {useYearBalance && (scope === 'all'
+              ? ' The saved annual opening balance is included once in the total.'
+              : ' Individual accounts start at zero and show only the selected year’s activity.')}
           </DialogDescription>
         </DialogHeader>
+        <ReportOrganisation value={name} onChange={setOrganisation} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">

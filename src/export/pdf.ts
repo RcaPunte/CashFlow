@@ -1,3 +1,4 @@
+import { overviewRows } from '@/features/ledger/ledgerReport';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { downloadBlob, fetchAsBase64, timestampSuffix } from '@/lib/download';
@@ -51,6 +52,21 @@ function finalY(doc: jsPDF): number {
   return withTable.lastAutoTable?.finalY ?? 0;
 }
 
+function saveReport(doc: jsPDF, organisation: string, filename: string) {
+  const name = organisation.trim();
+  if (name) {
+    doc.setFont(doc.getFontList().Roboto ? 'Roboto' : 'helvetica', 'normal');
+    doc.setFontSize(11).setTextColor('#006D66');
+    const available = doc.internal.pageSize.getWidth() - 80;
+    const size = 11 * Math.min(1, available / Math.max(1, doc.getTextWidth(name)));
+    for (let page = 1; page <= doc.getNumberOfPages(); page++) {
+      doc.setPage(page);
+      doc.setFontSize(size).text(name, 40, 23);
+    }
+  }
+  doc.save(filename);
+}
+
 function header(doc: jsPDF, title: string, subtitle: string): number {
   doc.setFontSize(16);
   doc.text(title, 40, 44);
@@ -76,7 +92,7 @@ export async function exportLedgerPdf({
   subtitle: string;
   openingBalance: number;
   entries: readonly LedgerEntry[];
-}): Promise<void> {
+}, organisation = ''): Promise<void> {
   const { doc, unicodeFont } = await createPdf();
   let y = header(doc, title, subtitle);
 
@@ -110,7 +126,7 @@ export async function exportLedgerPdf({
     },
   });
 
-  doc.save(`cashflow-ledger-${timestampSuffix()}.pdf`);
+  saveReport(doc, organisation, `cashflow-ledger-${timestampSuffix()}.pdf`);
 }
 
 /** Shared shape of the Ledger / A/C report (see `features/ledger/ledgerReport.ts`). */
@@ -120,6 +136,7 @@ export interface LedgerReportPdfInput {
   from: string;
   to: string;
   scope: 'all' | string;
+  yearOpening?: number;
   totals: {
     openingBalance: number;
     receipts: number;
@@ -151,7 +168,7 @@ export interface LedgerReportPdfInput {
  * transaction with its running balance and a footer carrying the receipts,
  * expenses and closing balance.
  */
-export async function exportLedgerReportPdf(report: LedgerReportPdfInput): Promise<void> {
+export async function exportLedgerReportPdf(report: LedgerReportPdfInput, organisation = ''): Promise<void> {
   const { doc, unicodeFont } = await createPdf();
   const y = header(doc, report.title, report.subtitle);
 
@@ -171,7 +188,7 @@ export async function exportLedgerReportPdf(report: LedgerReportPdfInput): Promi
     autoTable(doc, {
       startY: cursor,
       head: [['Account', 'Opening', 'Receipts', 'Expenses', 'Closing']],
-      body: report.accounts.map((account) => [
+      body: overviewRows(report).map((account) => [
         account.account,
         money(account.openingBalance, unicodeFont),
         money(account.receipts, unicodeFont),
@@ -257,7 +274,7 @@ export async function exportLedgerReportPdf(report: LedgerReportPdfInput): Promi
   const rawSlug = report.scope === 'all' ? 'all' : (report.accounts[0]?.account ?? report.scope);
   const slug =
     rawSlug.toLowerCase().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'account';
-  doc.save(`cashflow-ledger-report-${slug}-${timestampSuffix()}.pdf`);
+  saveReport(doc, organisation, `cashflow-ledger-report-${slug}-${timestampSuffix()}.pdf`);
 }
 
 /** Shared shape of the Ledger / A/C summary report (see `features/ledger/ledgerReport.ts`). */
@@ -267,6 +284,7 @@ export interface LedgerSummaryPdfInput {
   from: string;
   to: string;
   scope: 'all' | string;
+  yearOpening?: number;
   totals: {
     transactions: number;
     openingBalance: number;
@@ -289,14 +307,14 @@ export interface LedgerSummaryPdfInput {
  * Ledger / A/C summary report — a single table with one row per account
  * (transactions count, opening, receipts, expenses, closing) and a Total footer.
  */
-export async function exportLedgerSummaryPdf(report: LedgerSummaryPdfInput): Promise<void> {
+export async function exportLedgerSummaryPdf(report: LedgerSummaryPdfInput, organisation = ''): Promise<void> {
   const { doc, unicodeFont } = await createPdf();
   const y = header(doc, report.title, report.subtitle);
 
   autoTable(doc, {
     startY: y,
     head: [['Account', 'Transactions', 'Opening', 'Receipts', 'Expenses', 'Closing']],
-    body: report.accounts.map((account) => [
+    body: overviewRows(report).map((account) => [
       account.account,
       String(account.transactions),
       money(account.openingBalance, unicodeFont),
@@ -329,7 +347,7 @@ export async function exportLedgerSummaryPdf(report: LedgerSummaryPdfInput): Pro
   const rawSlug = report.scope === 'all' ? 'all' : (report.accounts[0]?.account ?? report.scope);
   const slug =
     rawSlug.toLowerCase().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'account';
-  doc.save(`cashflow-ledger-summary-${slug}-${timestampSuffix()}.pdf`);
+  saveReport(doc, organisation, `cashflow-ledger-summary-${slug}-${timestampSuffix()}.pdf`);
 }
 
 /**
@@ -345,6 +363,7 @@ export async function exportBudgetPdf(
     variance: number;
     utilizationPercent: number;
   },
+  organisation = '',
 ): Promise<void> {
   const { doc, unicodeFont } = await createPdf();
   const y = header(
@@ -392,7 +411,7 @@ export async function exportBudgetPdf(
     },
   });
 
-  doc.save(`cashflow-budget-${timestampSuffix()}.pdf`);
+  saveReport(doc, organisation, `cashflow-budget-${timestampSuffix()}.pdf`);
 }
 
 /** Shared shape of the monthly report (see `features/cashbook/monthly/monthlyReport.ts`). */
@@ -436,7 +455,7 @@ export interface MonthlyReportPdfInput {
  * and one section per month that had activity: all transactions of the month,
  * then the receipts/expenses by account.
  */
-export async function exportMonthlyReportPdf(report: MonthlyReportPdfInput): Promise<void> {
+export async function exportMonthlyReportPdf(report: MonthlyReportPdfInput, organisation = ''): Promise<void> {
   const { doc, unicodeFont } = await createPdf();
   const y = header(doc, report.title, report.subtitle);
 
@@ -569,7 +588,7 @@ export async function exportMonthlyReportPdf(report: MonthlyReportPdfInput): Pro
   }
 
   const slug = report.scope === 'all' ? 'all' : String(report.scope).padStart(2, '0');
-  doc.save(`cashflow-monthly-report-${report.year}-${slug}-${timestampSuffix()}.pdf`);
+  saveReport(doc, organisation, `cashflow-monthly-report-${report.year}-${slug}-${timestampSuffix()}.pdf`);
 }
 
 /** Shared shape of the cash-book report (see `features/cashbook/cashbookReport.ts`). */
@@ -606,7 +625,7 @@ export interface CashbookReportPdfInput {
  * block, one row per entry with separate receipt/expense columns and a totals
  * footer, then the monthly totals table.
  */
-export async function exportCashbookReportPdf(report: CashbookReportPdfInput): Promise<void> {
+export async function exportCashbookReportPdf(report: CashbookReportPdfInput, organisation = ''): Promise<void> {
   const { doc, unicodeFont } = await createPdf();
   const y = header(doc, report.title, report.subtitle);
 
@@ -672,7 +691,7 @@ export async function exportCashbookReportPdf(report: CashbookReportPdfInput): P
     });
   }
 
-  doc.save(`cashflow-cashbook-report-${report.year}-${timestampSuffix()}.pdf`);
+  saveReport(doc, organisation, `cashflow-cashbook-report-${report.year}-${timestampSuffix()}.pdf`);
 }
 
 /** Generic table PDF used by the cash-book / accounts exports. */
@@ -688,7 +707,7 @@ export async function exportTablePdf({
   head: string[];
   body: (string | number)[][];
   filenamePrefix: string;
-}): Promise<void> {
+}, organisation = ''): Promise<void> {
   const { doc, unicodeFont } = await createPdf();
   const y = header(doc, title, subtitle);
   autoTable(doc, {
@@ -698,7 +717,7 @@ export async function exportTablePdf({
     ...PDF_OPTIONS(unicodeFont),
     headStyles: { fillColor: [37, 99, 235] },
   });
-  doc.save(`${filenamePrefix}-${timestampSuffix()}.pdf`);
+  saveReport(doc, organisation, `${filenamePrefix}-${timestampSuffix()}.pdf`);
 }
 
 /** Re-exported for callers that already depend on the export module. */

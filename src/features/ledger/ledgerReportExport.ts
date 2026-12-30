@@ -18,15 +18,16 @@ import {
 export type LedgerReportFormat = 'pdf' | 'excel' | 'csv';
 
 /** Download the detailed A/C report (statements with transactions) in `format`. */
-export async function exportLedgerReport(report: LedgerReport, format: LedgerReportFormat): Promise<void> {
+export async function exportLedgerReport(report: LedgerReport, format: LedgerReportFormat, organisation = ''): Promise<void> {
   if (format === 'pdf') {
-    await exportLedgerReportPdf(report);
+    await exportLedgerReportPdf(report, organisation);
   } else if (format === 'excel') {
-    exportLedgerReportExcel(report);
+    exportLedgerReportExcel(report, organisation);
   } else {
     exportCsv(
       ledgerReportCsvRows(report),
       csvFilename(`cashflow-ledger-report-${ledgerReportSlug(report)}`),
+      organisation,
     );
   }
 }
@@ -35,15 +36,17 @@ export async function exportLedgerReport(report: LedgerReport, format: LedgerRep
 export async function exportLedgerSummaryReport(
   report: LedgerSummaryReport,
   format: LedgerReportFormat,
+  organisation = '',
 ): Promise<void> {
   if (format === 'pdf') {
-    await exportLedgerSummaryPdf(report);
+    await exportLedgerSummaryPdf(report, organisation);
   } else if (format === 'excel') {
-    exportLedgerSummaryExcel(report);
+    exportLedgerSummaryExcel(report, organisation);
   } else {
     exportCsv(
       ledgerSummaryCsvRows(report),
       csvFilename(`cashflow-ledger-summary-${ledgerReportSlug(report)}`),
+      organisation,
     );
   }
 }

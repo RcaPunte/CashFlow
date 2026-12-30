@@ -461,3 +461,25 @@ describe('ledgerSummaryCsvRows', () => {
     ]);
   });
 });
+
+describe('A/C exports using the dashboard opening', () => {
+  const inputs = { accounts, from, to, entries, openingRows, yearOpening: 350 };
+  it('shows one annual opening and leaves every account statement independent', () => {
+    const detail = buildLedgerReport(inputs);
+    const summary = buildLedgerSummaryReport(inputs);
+    expect(detail.totals).toEqual({
+      openingBalance: 350, receipts: 1100, expenses: 150, closingBalance: 1300,
+    });
+    expect(summary.totals).toEqual({ ...detail.totals, transactions: 4 });
+    expect(detail.accounts.every(a => a.openingBalance === 0)).toBe(true);
+    expect(ledgerReportCsvRows(detail)).toContainEqual(['Annual opening balance', 350, 0, 0, 350]);
+    expect(ledgerSummaryCsvRows(summary)).toContainEqual(['Annual opening balance', 0, 350, 0, 0, 350]);
+  });
+
+  it('keeps single accounts and zero-opening years independent of prior entries', () => {
+    const single = buildLedgerReport({ ...inputs, scope: 'cash' });
+    expect(single.totals.openingBalance).toBe(0);
+    expect(single.totals.closingBalance).toBe(150);
+    expect(buildLedgerSummaryReport({ ...inputs, yearOpening: 0 }).totals.closingBalance).toBe(950);
+  });
+});
