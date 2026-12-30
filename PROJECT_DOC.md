@@ -1,7 +1,7 @@
 # CashFlow — Application Design Document
 
 > **Focus:** App functionality, user flows, and business logic.  
-> Framework/technology details omitted — see code comments and `pubspec.yaml` for the tech stack.
+> Framework/technology details omitted — see code comments and `package.json` for the tech stack.
 
 ---
 

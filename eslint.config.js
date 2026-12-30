@@ -5,11 +5,11 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 /**
- * Flat ESLint config — the `flutter analyze` analog (project_docs.md §7).
+ * The Firebase Functions package has its own lint configuration.
  * Type checking itself is done by `tsc --noEmit` (`npm run typecheck`).
  */
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'coverage'] },
+  { ignores: ['dist', 'node_modules', 'coverage', 'functions/**'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
